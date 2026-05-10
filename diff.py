@@ -71,38 +71,17 @@ def diff_snapshots(
     return out
 
 
-def show_candidates(
+def count_strong_candidates(
     addr_values: dict[int, list[int]],
     addr_changes: dict[int, int],
     iteration: int,
-    cap: int = 30,
-) -> None:
+) -> int:
     consistent = [a for a, c in addr_changes.items() if c == iteration]
-    ranked: list[tuple[int, int, list[int]]] = []
+    n = 0
     for addr in consistent:
-        vals = addr_values[addr]
-        unique_count = len(set(vals))
-        if unique_count <= MAX_LIKELY_MENU_SIZE:
-            ranked.append((unique_count, addr, vals))
-    ranked.sort()
-
-    print(f"  Consistentes (cambian en TODAS las {iteration} iteraciones): {len(consistent)}")
-    print(f"  Con <= {MAX_LIKELY_MENU_SIZE} valores únicos: {len(ranked)}")
-
-    if not ranked:
-        return
-
-    print(f"\n  >>> Mejores candidatos (sin ruido, consistentes, pocos valores únicos): <<<")
-    for unique_count, addr, vals in ranked[:cap]:
-        seen = sorted(set(vals))
-        last_delta = vals[-1] - vals[-2] if len(vals) >= 2 else 0
-        seen_repr = seen if len(seen) <= 10 else seen[:10] + ["..."]
-        print(
-            f"    0x{addr:06X}: valores únicos={seen_repr}  "
-            f"(último delta {last_delta:+d})"
-        )
-    if len(ranked) > cap:
-        print(f"    ... ({len(ranked) - cap} más)")
+        if len(set(addr_values[addr])) <= MAX_LIKELY_MENU_SIZE:
+            n += 1
+    return n
 
 
 def main() -> int:
@@ -172,30 +151,25 @@ def main() -> int:
             addr_values[addr].append(nv)
             addr_changes[addr] += 1
 
-        print(f"  Cambios totales: {len(changes)}, sin ruido: {len(clean)}")
-        show_candidates(addr_values, addr_changes, iteration)
+        n_cand = count_strong_candidates(addr_values, addr_changes, iteration)
+        print(f"  Iter {iteration}: {len(clean)} sin ruido, {n_cand} candidatos.")
 
     final_iters = max(iteration - 1, 0)
     if final_iters > 0:
         print()
-        print("=" * 60)
-        print(f"RESUMEN FINAL — {final_iters} iteraciones de acción")
-        print("=" * 60)
+        print(f"RESUMEN FINAL ({final_iters} iter):")
         finalists: list[tuple[int, int, list[int]]] = []
         for addr, count in addr_changes.items():
             if count == final_iters:
                 vals = addr_values[addr]
                 finalists.append((len(set(vals)), addr, vals))
         finalists.sort()
-        for unique_count, addr, vals in finalists[:30]:
-            seen = sorted(set(vals))
-            print(
-                f"  0x{addr:06X}: {len(vals) - 1} cambios, "
-                f"{unique_count} valores únicos = {seen}"
-            )
+        for unique_count, addr, vals in finalists[:10]:
+            print(f"  0x{addr:06X}: unicos={sorted(set(vals))}")
+        if len(finalists) > 10:
+            print(f"  (+{len(finalists) - 10} mas)")
         if not finalists:
-            print("Sin candidatos consistentes — prueba con más iteraciones,")
-            print("o pausa el juego entre snapshots para reducir el ruido.")
+            print("Sin candidatos consistentes.")
 
     memory.disconnect()
     return 0
