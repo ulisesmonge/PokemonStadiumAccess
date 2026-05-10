@@ -1,3 +1,1 @@
-pymem>=1.13.1
 accessible_output2>=0.17
-keyboard>=0.13.5
