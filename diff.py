@@ -1,36 +1,50 @@
 """
-Memory-diff explorer: find addresses that change when you perform a
-specific in-game action.
+Memory-diff explorer with noise filtering.
+
+Stadium's main menu is full of background animations (idle Pokémon
+sprites, frame counters, RNG, sound buffers). A naive diff returns
+thousands of "candidates" because every counter ticks each frame.
+
+This script handles that with two filters:
+
+  1. **Baseline noise pass.** First we take several snapshots while you
+     do *nothing* in the game. Any byte that changes in those snapshots
+     is added to a noise set and excluded from later analysis.
+
+  2. **Few-unique-values ranking.** A real menu cursor takes only as
+     many distinct values as there are options on the screen — usually
+     under 16. Animation counters cycle through dozens of values. After
+     each action iteration we rank candidates by how few distinct
+     values they have taken.
 
 Workflow:
-    1. Put Pokémon Stadium in a known state (e.g., main menu, cursor on
-       the first option, no animations on screen).
-    2. Run this script and press Enter for the initial snapshot.
-    3. Perform ONE specific action in the game (e.g., press Down once).
-       Wait a moment for any animation to settle.
-    4. Press Enter for the next snapshot. The script lists changed bytes
-       with "cursor-like" candidates (small delta) ranked first.
-    5. Repeat the same action; addresses that change in EVERY iteration
-       are very likely the cursor / screen-state variable.
-    6. Press 'q' + Enter to quit.
+  1. Put the game in a known stable state (cursor in known position).
+  2. **TIP:** pause Project64 (default hotkey: F2) before each snapshot.
+     With the emulator paused, animation counters freeze too — the
+     diff becomes much cleaner.
+  3. Run the script and follow its prompts.
 
 Usage:
     python diff.py
 """
 
 import sys
+from collections import defaultdict
 from typing import Optional
 
 from memory_reader import MemoryReader
 
-# RDRAM is 4 MB. We sample it in 1 MB chunks; reading all of it is fine
-# for one snapshot but the per-chunk loop keeps memory pressure modest.
 REGIONS: list[tuple[int, int]] = [
     (0x000000, 0x100000),
     (0x100000, 0x200000),
     (0x200000, 0x300000),
     (0x300000, 0x400000),
 ]
+
+BASELINE_COUNT = 3
+# Cursor variables almost never take more distinct values than the menu
+# has options. 16 is a safe upper bound for any Stadium menu.
+MAX_LIKELY_MENU_SIZE = 16
 
 
 def take_snapshot(memory: MemoryReader) -> dict[tuple[int, int], bytes]:
@@ -46,7 +60,6 @@ def diff_snapshots(
     old: dict[tuple[int, int], bytes],
     new: dict[tuple[int, int], bytes],
 ) -> list[tuple[int, int, int]]:
-    """Return list of (rdram_offset, old_byte, new_byte) for differing bytes."""
     out: list[tuple[int, int, int]] = []
     for (start, end), old_data in old.items():
         new_data = new.get((start, end))
@@ -58,11 +71,38 @@ def diff_snapshots(
     return out
 
 
-def is_cursor_like(old_v: int, new_v: int) -> bool:
-    # Small absolute delta = looks like an index/counter.
-    # Wrap-around (255 -> 0, 0 -> 255 etc.) is also typical for menu cursors.
-    delta = new_v - old_v
-    return abs(delta) <= 5 or (old_v - new_v) % 256 in (1, 2, 3, 4, 5)
+def show_candidates(
+    addr_values: dict[int, list[int]],
+    addr_changes: dict[int, int],
+    iteration: int,
+    cap: int = 30,
+) -> None:
+    consistent = [a for a, c in addr_changes.items() if c == iteration]
+    ranked: list[tuple[int, int, list[int]]] = []
+    for addr in consistent:
+        vals = addr_values[addr]
+        unique_count = len(set(vals))
+        if unique_count <= MAX_LIKELY_MENU_SIZE:
+            ranked.append((unique_count, addr, vals))
+    ranked.sort()
+
+    print(f"  Consistentes (cambian en TODAS las {iteration} iteraciones): {len(consistent)}")
+    print(f"  Con <= {MAX_LIKELY_MENU_SIZE} valores únicos: {len(ranked)}")
+
+    if not ranked:
+        return
+
+    print(f"\n  >>> Mejores candidatos (sin ruido, consistentes, pocos valores únicos): <<<")
+    for unique_count, addr, vals in ranked[:cap]:
+        seen = sorted(set(vals))
+        last_delta = vals[-1] - vals[-2] if len(vals) >= 2 else 0
+        seen_repr = seen if len(seen) <= 10 else seen[:10] + ["..."]
+        print(
+            f"    0x{addr:06X}: valores únicos={seen_repr}  "
+            f"(último delta {last_delta:+d})"
+        )
+    if len(ranked) > cap:
+        print(f"    ... ({len(ranked) - cap} más)")
 
 
 def main() -> int:
@@ -71,67 +111,93 @@ def main() -> int:
         print("[FAIL] Could not connect to Project64.")
         return 1
     print(f"[OK] Connected. RDRAM at 0x{memory.rdram_base:016X}")
+
     print()
-    print("Workflow:")
-    print(" - Pon el juego en una pantalla estable con el cursor en una")
-    print("   posición conocida (sin animaciones en curso).")
-    print(" - Cada iteración: realiza UNA acción concreta y repetible")
-    print("   (por ejemplo, pulsar Abajo una sola vez).")
-    print(" - Repite la misma acción varias iteraciones para confirmar")
-    print("   qué dirección cambia consistentemente.")
+    print("=" * 60)
+    print("FASE 1 — BASELINE (mide el RUIDO de animaciones)")
+    print("=" * 60)
+    print(f"Vas a tomar {BASELINE_COUNT} snapshots SIN tocar el juego.")
+    print("Cualquier byte que cambie en esta fase se considera ruido y se")
+    print("excluirá del análisis de la fase 2.")
+    print()
+    print("TIP: pausa Project64 con F2 antes de cada snapshot — con el")
+    print("emulador pausado las animaciones se congelan y casi no hay ruido.")
     print()
 
-    input(">>> Pulsa Enter para el snapshot inicial: ")
-    prev = take_snapshot(memory)
-    consistent: Optional[set[int]] = None
+    snaps = []
+    for i in range(BASELINE_COUNT):
+        input(f">>> Enter para baseline #{i + 1} (NO hagas nada en el juego): ")
+        snaps.append(take_snapshot(memory))
+
+    noise: set[int] = set()
+    for i in range(1, len(snaps)):
+        for addr, _, _ in diff_snapshots(snaps[i - 1], snaps[i]):
+            noise.add(addr)
+    print(f"\nRuido capturado: {len(noise)} direcciones excluidas.")
+
+    print()
+    print("=" * 60)
+    print("FASE 2 — ACCIÓN (mueve el cursor)")
+    print("=" * 60)
+    print("Para cada iteración: realiza UNA acción específica en el juego")
+    print("(ej: pulsar Abajo una vez, o Derecha una vez). Repite la misma")
+    print("acción cada iteración para que el cursor recorra el menú.")
+    print()
+    print("TIP: si pausaste el juego con F2, despausa brevemente, pulsa la")
+    print("dirección, y vuelve a pausar antes de tomar el snapshot.")
+    print()
+
+    addr_values: dict[int, list[int]] = defaultdict(list)
+    addr_changes: dict[int, int] = defaultdict(int)
+    prev = snaps[-1]
     iteration = 0
 
     while True:
         iteration += 1
-        choice = input(
-            f"\n[Iter {iteration}] Realiza la acción y pulsa Enter "
-            "(escribe 'q' + Enter para salir): "
+        cmd = input(
+            f"\n[Acción #{iteration}] Hazla en el juego y pulsa Enter "
+            "(q + Enter = salir): "
         ).strip().lower()
-        if choice == "q":
+        if cmd == "q":
             break
 
         now = take_snapshot(memory)
         changes = diff_snapshots(prev, now)
-        addrs_now = {a for a, _, _ in changes}
-
-        # Track addresses that changed in *every* iteration so far.
-        consistent = addrs_now if consistent is None else (consistent & addrs_now)
-
-        cursor_like_now = [
-            (a, ov, nv) for (a, ov, nv) in changes if is_cursor_like(ov, nv)
-        ]
-        consistent_cursor_like = [
-            (a, ov, nv) for (a, ov, nv) in cursor_like_now if a in consistent
-        ]
-
-        print(f"  Cambios totales: {len(changes)} bytes")
-        print(f"  Direcciones que cambiaron en TODAS las iteraciones: {len(consistent)}")
-        print(f"  Candidatos delta-pequeño consistentes: {len(consistent_cursor_like)}")
-
-        if consistent_cursor_like:
-            print("\n  >>> Mejores candidatos (cambian SIEMPRE, delta pequeño): <<<")
-            for addr, ov, nv in sorted(consistent_cursor_like)[:30]:
-                d = nv - ov
-                print(f"    0x{addr:06X}: {ov:3d} -> {nv:3d}  (delta {d:+d})")
-            if len(consistent_cursor_like) > 30:
-                print(f"    ... ({len(consistent_cursor_like) - 30} más)")
-        elif cursor_like_now:
-            print("\n  Sin consistentes aún — muestra los candidatos del último diff:")
-            for addr, ov, nv in cursor_like_now[:20]:
-                d = nv - ov
-                print(f"    0x{addr:06X}: {ov:3d} -> {nv:3d}  (delta {d:+d})")
-            if len(cursor_like_now) > 20:
-                print(f"    ... ({len(cursor_like_now) - 20} más)")
-
         prev = now
+        clean = [c for c in changes if c[0] not in noise]
+
+        for addr, ov, nv in clean:
+            if not addr_values[addr]:
+                addr_values[addr].append(ov)
+            addr_values[addr].append(nv)
+            addr_changes[addr] += 1
+
+        print(f"  Cambios totales: {len(changes)}, sin ruido: {len(clean)}")
+        show_candidates(addr_values, addr_changes, iteration)
+
+    final_iters = max(iteration - 1, 0)
+    if final_iters > 0:
+        print()
+        print("=" * 60)
+        print(f"RESUMEN FINAL — {final_iters} iteraciones de acción")
+        print("=" * 60)
+        finalists: list[tuple[int, int, list[int]]] = []
+        for addr, count in addr_changes.items():
+            if count == final_iters:
+                vals = addr_values[addr]
+                finalists.append((len(set(vals)), addr, vals))
+        finalists.sort()
+        for unique_count, addr, vals in finalists[:30]:
+            seen = sorted(set(vals))
+            print(
+                f"  0x{addr:06X}: {len(vals) - 1} cambios, "
+                f"{unique_count} valores únicos = {seen}"
+            )
+        if not finalists:
+            print("Sin candidatos consistentes — prueba con más iteraciones,")
+            print("o pausa el juego entre snapshots para reducir el ruido.")
 
     memory.disconnect()
-    print("\nDone.")
     return 0
 
 
