@@ -1,8 +1,11 @@
 """
-Pokémon Stadium Access — hello-world milestone.
+Pokémon Stadium Access — connection-validation milestone.
 
-Connects to Project64, reads the ROM title from RDRAM, and announces it
-through the active screen reader.
+Connects to Project64, confirms RDRAM is readable, and reports whether a
+Pokémon Stadium ROM appears to be loaded. The N64 ROM header (with the
+title) lives in cartridge ROM space, not RDRAM, so we cannot read the
+title at a fixed offset. Instead we search for the literal string
+"POKEMON" in RDRAM as a real "is the game running?" signal.
 
 Usage:
     python main.py
@@ -19,6 +22,21 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     datefmt="%H:%M:%S",
 )
+
+
+def diagnostic_dump(memory: MemoryReader, addr: int, size: int) -> None:
+    data = memory.read_bytes(addr, size)
+    if data:
+        hexstr = " ".join(f"{b:02X}" for b in data)
+        print(f"[diag] RDRAM[0x{addr:08X}..+{size}]: {hexstr}")
+
+
+def detect_stadium(memory: MemoryReader) -> bool:
+    # Stadium uses tile-based text rendering, so most on-screen text is NOT
+    # stored as ASCII in RAM — but the ROM header field "POKEMON STADIUM"
+    # *can* end up in RDRAM after the game loads, depending on what data
+    # it copies. We try plain and word-swapped (PJ64's host byte order).
+    return bool(memory.scan_for_string(b"POKEMON"))
 
 
 def main() -> int:
@@ -39,20 +57,19 @@ def main() -> int:
         return 1
 
     print(f"[OK] Connected to Project64 (RDRAM at 0x{memory.rdram_base:016X})")
+    diagnostic_dump(memory, 0x000000, 16)
 
-    title_bytes = memory.read_bytes(0x20, 20)
-    if title_bytes:
-        title = title_bytes.decode("ascii", errors="ignore").strip("\x00").strip()
-        msg = f"Conectado a Project 64. ROM detectada: {title}"
-        print(f"[OK] {msg}")
-        sr.speak(msg)
+    if detect_stadium(memory):
+        msg = "Conectado a Project 64. Pokémon Stadium detectado en memoria."
+        print(f"[OK] Stadium detected in RDRAM")
     else:
-        sr.speak(
-            "Conectado a Project 64, pero no se pudo leer el título de la ROM. "
-            "Carga un juego primero."
+        msg = (
+            "Conectado a Project 64. La RDRAM responde, pero no se detectó "
+            "Pokémon Stadium. Carga la ROM y vuelve a ejecutar."
         )
-        print("[!!] Could not read ROM title (no game loaded?)")
+        print("[!!] No Stadium signature in RDRAM — is the ROM loaded?")
 
+    sr.speak(msg)
     memory.disconnect()
     sr.shutdown()
     return 0
