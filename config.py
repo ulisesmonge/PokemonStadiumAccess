@@ -18,4 +18,25 @@ FIXED_RDRAM_ADDRESS = 0x20000000
 # Discovered memory addresses live here as they are found via Project64
 # Debug Edition's Cheat Search / Memory Viewer / breakpoints. None for now.
 SCREEN_STATE_ADDR = None
-MAIN_MENU_CURSOR_ADDR = None
+# Main-menu cursor "column-ish" byte (responds to all four directions
+# but the two right-side options share value 110, so 0x081722 alone is
+# not a unique key). The neighbouring 0x081710 byte responds to U/D and
+# disambiguates rows; together they form a unique tuple per option.
+MAIN_MENU_CURSOR_ADDR = 0x081722
+MAIN_MENU_ROW_ADDR = 0x081710
+
+# (cursor_byte, row_byte) -> label spoken by NVDA. Positional names for
+# now; replace with actual menu option names as the user identifies
+# each one by entering it.
+MAIN_MENU_LABELS: dict[tuple[int, int], str] = {
+    (101, 32):  "Opción de arriba",
+    (97, 114):  "Fila uno columna uno",
+    (111, 116): "Fila uno columna dos",
+    (110, 116): "Fila uno columna tres",
+    (110, 97):  "Fila dos columna tres",
+    (112, 117): "Fila dos columna dos",
+    (46, 111):  "Fila dos columna uno",
+}
+
+# How often the live announcer polls the cursor (seconds).
+CURSOR_POLL_INTERVAL = 0.05

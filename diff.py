@@ -1,36 +1,30 @@
 """
-Memory-diff explorer with noise filtering.
+Find a cursor variable via two-axis round-trip movement.
 
-Stadium's main menu is full of background animations (idle Pokémon
-sprites, frame counters, RNG, sound buffers). A naive diff returns
-thousands of "candidates" because every counter ticks each frame.
+A real cursor responds to both horizontal AND vertical motion. A toggle
+that flickers in noise might happen to return to its original value
+between two snapshots, but it won't reliably change to *different*
+values when you press Right vs when you press Down.
 
-This script handles that with two filters:
+Snapshots taken (5 total):
+    s1: cursor at A
+    s2: cursor at B  (after Right)
+    s3: cursor back at A  (after Left)
+    s4: cursor at C  (after Down)
+    s5: cursor back at A  (after Up)
 
-  1. **Baseline noise pass.** First we take several snapshots while you
-     do *nothing* in the game. Any byte that changes in those snapshots
-     is added to a noise set and excluded from later analysis.
+Reports three lists:
+    BOTH — strongest. Address responds to R/L AND U/D, with B != C.
+    RL   — responds only to Right/Left (likely a column variable).
+    UD   — responds only to Up/Down (likely a row variable).
 
-  2. **Few-unique-values ranking.** A real menu cursor takes only as
-     many distinct values as there are options on the screen — usually
-     under 16. Animation counters cycle through dozens of values. After
-     each action iteration we rank candidates by how few distinct
-     values they have taken.
-
-Workflow:
-  1. Put the game in a known stable state (cursor in known position).
-  2. **TIP:** pause Project64 (default hotkey: F2) before each snapshot.
-     With the emulator paused, animation counters freeze too — the
-     diff becomes much cleaner.
-  3. Run the script and follow its prompts.
+Pick a starting position with neighbours in all four directions.
 
 Usage:
     python diff.py
 """
 
 import sys
-from collections import defaultdict
-from typing import Optional
 
 from memory_reader import MemoryReader
 
@@ -41,13 +35,8 @@ REGIONS: list[tuple[int, int]] = [
     (0x300000, 0x400000),
 ]
 
-BASELINE_COUNT = 3
-# Cursor variables almost never take more distinct values than the menu
-# has options. 16 is a safe upper bound for any Stadium menu.
-MAX_LIKELY_MENU_SIZE = 16
 
-
-def take_snapshot(memory: MemoryReader) -> dict[tuple[int, int], bytes]:
+def snapshot(memory: MemoryReader) -> dict[tuple[int, int], bytes]:
     snap: dict[tuple[int, int], bytes] = {}
     for start, end in REGIONS:
         data = memory.read_bytes(start, end - start)
@@ -56,120 +45,77 @@ def take_snapshot(memory: MemoryReader) -> dict[tuple[int, int], bytes]:
     return snap
 
 
-def diff_snapshots(
-    old: dict[tuple[int, int], bytes],
-    new: dict[tuple[int, int], bytes],
-) -> list[tuple[int, int, int]]:
-    out: list[tuple[int, int, int]] = []
-    for (start, end), old_data in old.items():
-        new_data = new.get((start, end))
-        if not new_data:
-            continue
-        for i in range(min(len(old_data), len(new_data))):
-            if old_data[i] != new_data[i]:
-                out.append((start + i, old_data[i], new_data[i]))
-    return out
-
-
-def count_strong_candidates(
-    addr_values: dict[int, list[int]],
-    addr_changes: dict[int, int],
-    iteration: int,
-) -> int:
-    consistent = [a for a, c in addr_changes.items() if c == iteration]
-    n = 0
-    for addr in consistent:
-        if len(set(addr_values[addr])) <= MAX_LIKELY_MENU_SIZE:
-            n += 1
-    return n
-
-
 def main() -> int:
     memory = MemoryReader()
     if not memory.connect():
         print("[FAIL] Could not connect to Project64.")
         return 1
     print(f"[OK] Connected. RDRAM at 0x{memory.rdram_base:016X}")
-
     print()
-    print("=" * 60)
-    print("FASE 1 — BASELINE (mide el RUIDO de animaciones)")
-    print("=" * 60)
-    print(f"Vas a tomar {BASELINE_COUNT} snapshots SIN tocar el juego.")
-    print("Cualquier byte que cambie en esta fase se considera ruido y se")
-    print("excluirá del análisis de la fase 2.")
+    print("Cinco snapshots:")
+    print("  1. Cursor en A")
+    print("  2. Derecha (cursor en B)")
+    print("  3. Izquierda (cursor de vuelta en A)")
+    print("  4. Abajo (cursor en C)")
+    print("  5. Arriba (cursor de vuelta en A)")
     print()
-    print("TIP: pausa Project64 con F2 antes de cada snapshot — con el")
-    print("emulador pausado las animaciones se congelan y casi no hay ruido.")
-    print()
-
-    snaps = []
-    for i in range(BASELINE_COUNT):
-        input(f">>> Enter para baseline #{i + 1} (NO hagas nada en el juego): ")
-        snaps.append(take_snapshot(memory))
-
-    noise: set[int] = set()
-    for i in range(1, len(snaps)):
-        for addr, _, _ in diff_snapshots(snaps[i - 1], snaps[i]):
-            noise.add(addr)
-    print(f"\nRuido capturado: {len(noise)} direcciones excluidas.")
-
-    print()
-    print("=" * 60)
-    print("FASE 2 — ACCIÓN (mueve el cursor)")
-    print("=" * 60)
-    print("Para cada iteración: realiza UNA acción específica en el juego")
-    print("(ej: pulsar Abajo una vez, o Derecha una vez). Repite la misma")
-    print("acción cada iteración para que el cursor recorra el menú.")
-    print()
-    print("TIP: si pausaste el juego con F2, despausa brevemente, pulsa la")
-    print("dirección, y vuelve a pausar antes de tomar el snapshot.")
+    print("Elige una posición A con vecinos a izquierda, derecha, arriba y abajo.")
+    print("TIP: pausa Project64 con F2 antes de cada snapshot.")
     print()
 
-    addr_values: dict[int, list[int]] = defaultdict(list)
-    addr_changes: dict[int, int] = defaultdict(int)
-    prev = snaps[-1]
-    iteration = 0
+    input("Cursor en A — Enter snap 1: ")
+    s1 = snapshot(memory)
 
-    while True:
-        iteration += 1
-        cmd = input(
-            f"\n[Acción #{iteration}] Hazla en el juego y pulsa Enter "
-            "(q + Enter = salir): "
-        ).strip().lower()
-        if cmd == "q":
-            break
+    input("Derecha hecho — Enter snap 2: ")
+    s2 = snapshot(memory)
 
-        now = take_snapshot(memory)
-        changes = diff_snapshots(prev, now)
-        prev = now
-        clean = [c for c in changes if c[0] not in noise]
+    input("Izquierda hecho (en A otra vez) — Enter snap 3: ")
+    s3 = snapshot(memory)
 
-        for addr, ov, nv in clean:
-            if not addr_values[addr]:
-                addr_values[addr].append(ov)
-            addr_values[addr].append(nv)
-            addr_changes[addr] += 1
+    input("Abajo hecho — Enter snap 4: ")
+    s4 = snapshot(memory)
 
-        n_cand = count_strong_candidates(addr_values, addr_changes, iteration)
-        print(f"  Iter {iteration}: {len(clean)} sin ruido, {n_cand} candidatos.")
+    input("Arriba hecho (en A otra vez) — Enter snap 5: ")
+    s5 = snapshot(memory)
 
-    final_iters = max(iteration - 1, 0)
-    if final_iters > 0:
-        print()
-        print(f"RESUMEN FINAL ({final_iters} iter):")
-        finalists: list[tuple[int, int, list[int]]] = []
-        for addr, count in addr_changes.items():
-            if count == final_iters:
-                vals = addr_values[addr]
-                finalists.append((len(set(vals)), addr, vals))
-        finalists.sort()
-        for unique_count, addr, vals in finalists[:10]:
-            print(f"  0x{addr:06X}: unicos={sorted(set(vals))}")
-        if len(finalists) > 10:
-            print(f"  (+{len(finalists) - 10} mas)")
-        if not finalists:
-            print("Sin candidatos consistentes.")
+    both: list[tuple[int, int, int, int]] = []
+    rl: list[tuple[int, int, int]] = []
+    ud: list[tuple[int, int, int]] = []
+
+    for key, b1 in s1.items():
+        b2 = s2.get(key)
+        b3 = s3.get(key)
+        b4 = s4.get(key)
+        b5 = s5.get(key)
+        if not (b2 and b3 and b4 and b5):
+            continue
+        start = key[0]
+        n = min(len(b1), len(b2), len(b3), len(b4), len(b5))
+        for i in range(n):
+            v1, v2, v3, v4, v5 = b1[i], b2[i], b3[i], b4[i], b5[i]
+            responds_rl = (v1 == v3 and v1 != v2)
+            responds_ud = (v1 == v5 and v1 != v4)
+            if responds_rl and responds_ud and v2 != v4:
+                both.append((start + i, v1, v2, v4))
+            elif responds_rl:
+                rl.append((start + i, v1, v2))
+            elif responds_ud:
+                ud.append((start + i, v1, v4))
+
+    both.sort(key=lambda c: abs(c[2] - c[1]) + abs(c[3] - c[1]))
+    rl.sort(key=lambda c: abs(c[2] - c[1]))
+    ud.sort(key=lambda c: abs(c[2] - c[1]))
+
+    print(f"\nBOTH={len(both)} RL={len(rl)} UD={len(ud)}\n")
+    print("BOTH (top 3):")
+    for addr, v1, v2, v4 in both[:3]:
+        print(f"  0x{addr:06X} A={v1} R={v2} D={v4}")
+    print("RL (top 3):")
+    for addr, v1, v2 in rl[:3]:
+        print(f"  0x{addr:06X} {v1}<->{v2}")
+    print("UD (top 3):")
+    for addr, v1, v4 in ud[:3]:
+        print(f"  0x{addr:06X} {v1}<->{v4}")
 
     memory.disconnect()
     return 0
