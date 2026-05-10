@@ -1,38 +1,38 @@
 """
-Memory-diff explorer with noise filtering, log file, and NVDA voice.
+Memory-diff explorer with noise filtering.
 
-Stadium's main menu has many background animations that swamp a naive
-diff. This script handles that with two filters:
+Stadium's main menu is full of background animations (idle Pokémon
+sprites, frame counters, RNG, sound buffers). A naive diff returns
+thousands of "candidates" because every counter ticks each frame.
 
-  1. Baseline noise pass — N initial snapshots while the user does
-     nothing in the game. Any byte that changes during them is excluded.
-  2. Few-unique-values ranking — a real menu cursor takes only as many
-     distinct values as there are options on screen. Animation
-     counters cycle through dozens of values. Ranking by distinct-value
-     count separates them cleanly.
+This script handles that with two filters:
 
-Output goes to two places so the user does not have to scroll the
-terminal with NVDA:
+  1. **Baseline noise pass.** First we take several snapshots while you
+     do *nothing* in the game. Any byte that changes in those snapshots
+     is added to a noise set and excluded from later analysis.
 
-  * `diff_log.txt` — a plain-text file in the working directory with
-    every detail. Open it in Notepad after running.
-  * NVDA voice — short summary lines at each phase boundary so the
-    user knows progress without looking at the terminal.
+  2. **Few-unique-values ranking.** A real menu cursor takes only as
+     many distinct values as there are options on the screen — usually
+     under 16. Animation counters cycle through dozens of values. After
+     each action iteration we rank candidates by how few distinct
+     values they have taken.
+
+Workflow:
+  1. Put the game in a known stable state (cursor in known position).
+  2. **TIP:** pause Project64 (default hotkey: F2) before each snapshot.
+     With the emulator paused, animation counters freeze too — the
+     diff becomes much cleaner.
+  3. Run the script and follow its prompts.
 
 Usage:
     python diff.py
 """
-
-from __future__ import annotations
 
 import sys
 from collections import defaultdict
 from typing import Optional
 
 from memory_reader import MemoryReader
-from screen_reader import ScreenReader
-
-LOG_FILE = "diff_log.txt"
 
 REGIONS: list[tuple[int, int]] = [
     (0x000000, 0x100000),
@@ -42,6 +42,8 @@ REGIONS: list[tuple[int, int]] = [
 ]
 
 BASELINE_COUNT = 3
+# Cursor variables almost never take more distinct values than the menu
+# has options. 16 is a safe upper bound for any Stadium menu.
 MAX_LIKELY_MENU_SIZE = 16
 
 
@@ -69,62 +71,80 @@ def diff_snapshots(
     return out
 
 
-def main() -> int:
-    sr = ScreenReader()
-    sr.initialize()
+def show_candidates(
+    addr_values: dict[int, list[int]],
+    addr_changes: dict[int, int],
+    iteration: int,
+    cap: int = 30,
+) -> None:
+    consistent = [a for a, c in addr_changes.items() if c == iteration]
+    ranked: list[tuple[int, int, list[int]]] = []
+    for addr in consistent:
+        vals = addr_values[addr]
+        unique_count = len(set(vals))
+        if unique_count <= MAX_LIKELY_MENU_SIZE:
+            ranked.append((unique_count, addr, vals))
+    ranked.sort()
 
+    print(f"  Consistentes (cambian en TODAS las {iteration} iteraciones): {len(consistent)}")
+    print(f"  Con <= {MAX_LIKELY_MENU_SIZE} valores únicos: {len(ranked)}")
+
+    if not ranked:
+        return
+
+    print(f"\n  >>> Mejores candidatos (sin ruido, consistentes, pocos valores únicos): <<<")
+    for unique_count, addr, vals in ranked[:cap]:
+        seen = sorted(set(vals))
+        last_delta = vals[-1] - vals[-2] if len(vals) >= 2 else 0
+        seen_repr = seen if len(seen) <= 10 else seen[:10] + ["..."]
+        print(
+            f"    0x{addr:06X}: valores únicos={seen_repr}  "
+            f"(último delta {last_delta:+d})"
+        )
+    if len(ranked) > cap:
+        print(f"    ... ({len(ranked) - cap} más)")
+
+
+def main() -> int:
     memory = MemoryReader()
     if not memory.connect():
-        sr.speak(
-            "No se pudo conectar a Project 64. "
-            "Verifica que esté abierto."
-        )
         print("[FAIL] Could not connect to Project64.")
-        sr.shutdown()
         return 1
-
-    log = open(LOG_FILE, "w", encoding="utf-8")
-
-    def logp(*args: object) -> None:
-        log.write(" ".join(str(a) for a in args) + "\n")
-        log.flush()
-
     print(f"[OK] Connected. RDRAM at 0x{memory.rdram_base:016X}")
-    print(f"[OK] Detalles en {LOG_FILE}. Abrelo con Notepad al terminar.")
+
     print()
-    sr.speak("Conectado a Project 64. Inicia fase baseline.")
-
-    logp(f"=== diff.py — RDRAM at 0x{memory.rdram_base:016X} ===\n")
-    logp(f"REGIONS: {REGIONS}")
-    logp(f"BASELINE_COUNT: {BASELINE_COUNT}")
-    logp(f"MAX_LIKELY_MENU_SIZE: {MAX_LIKELY_MENU_SIZE}")
-    logp("")
-
-    print("FASE 1 — BASELINE")
-    print(f"Toma {BASELINE_COUNT} snapshots SIN tocar el juego.")
-    print("TIP: pausa Project64 con F2 antes de cada snapshot.")
+    print("=" * 60)
+    print("FASE 1 — BASELINE (mide el RUIDO de animaciones)")
+    print("=" * 60)
+    print(f"Vas a tomar {BASELINE_COUNT} snapshots SIN tocar el juego.")
+    print("Cualquier byte que cambie en esta fase se considera ruido y se")
+    print("excluirá del análisis de la fase 2.")
+    print()
+    print("TIP: pausa Project64 con F2 antes de cada snapshot — con el")
+    print("emulador pausado las animaciones se congelan y casi no hay ruido.")
     print()
 
     snaps = []
     for i in range(BASELINE_COUNT):
-        input(f"Pulsa Enter para baseline {i + 1}/{BASELINE_COUNT}: ")
+        input(f">>> Enter para baseline #{i + 1} (NO hagas nada en el juego): ")
         snaps.append(take_snapshot(memory))
 
     noise: set[int] = set()
     for i in range(1, len(snaps)):
         for addr, _, _ in diff_snapshots(snaps[i - 1], snaps[i]):
             noise.add(addr)
-
-    msg_baseline = f"Baseline completo. {len(noise)} direcciones de ruido excluidas."
-    print(msg_baseline)
-    sr.speak(msg_baseline)
-    logp(f"=== BASELINE complete: {len(noise)} noise addresses ===")
-    logp("")
+    print(f"\nRuido capturado: {len(noise)} direcciones excluidas.")
 
     print()
-    print("FASE 2 — ACCIONES")
-    print("Cada iteración: realiza UNA acción en el juego y pulsa Enter.")
-    print("Termina con 'q' + Enter.")
+    print("=" * 60)
+    print("FASE 2 — ACCIÓN (mueve el cursor)")
+    print("=" * 60)
+    print("Para cada iteración: realiza UNA acción específica en el juego")
+    print("(ej: pulsar Abajo una vez, o Derecha una vez). Repite la misma")
+    print("acción cada iteración para que el cursor recorra el menú.")
+    print()
+    print("TIP: si pausaste el juego con F2, despausa brevemente, pulsa la")
+    print("dirección, y vuelve a pausar antes de tomar el snapshot.")
     print()
 
     addr_values: dict[int, list[int]] = defaultdict(list)
@@ -134,7 +154,10 @@ def main() -> int:
 
     while True:
         iteration += 1
-        cmd = input(f"Acción #{iteration} (Enter / q): ").strip().lower()
+        cmd = input(
+            f"\n[Acción #{iteration}] Hazla en el juego y pulsa Enter "
+            "(q + Enter = salir): "
+        ).strip().lower()
         if cmd == "q":
             break
 
@@ -149,78 +172,32 @@ def main() -> int:
             addr_values[addr].append(nv)
             addr_changes[addr] += 1
 
-        consistent_addrs = [a for a, c in addr_changes.items() if c == iteration]
-        ranked: list[tuple[int, int, list[int]]] = []
-        for addr in consistent_addrs:
-            vals = addr_values[addr]
-            unique_count = len(set(vals))
-            if unique_count <= MAX_LIKELY_MENU_SIZE:
-                ranked.append((unique_count, addr, vals))
-        ranked.sort()
-
-        msg = (
-            f"Iteración {iteration}: {len(clean)} cambios sin ruido, "
-            f"{len(ranked)} candidatos."
-        )
-        print("  " + msg)
-        sr.speak(msg)
-
-        logp(f"=== Iteration {iteration} ===")
-        logp(f"Total changes: {len(changes)}")
-        logp(f"Clean changes (noise removed): {len(clean)}")
-        logp(f"Consistent addresses (changed every iteration): {len(consistent_addrs)}")
-        logp(f"Strong candidates (consistent + <= {MAX_LIKELY_MENU_SIZE} unique values): {len(ranked)}")
-        for unique_count, addr, vals in ranked[:30]:
-            seen = sorted(set(vals))
-            logp(f"  0x{addr:06X}: {unique_count} unique values = {seen}")
-        if len(ranked) > 30:
-            logp(f"  ... and {len(ranked) - 30} more")
-        logp("")
+        print(f"  Cambios totales: {len(changes)}, sin ruido: {len(clean)}")
+        show_candidates(addr_values, addr_changes, iteration)
 
     final_iters = max(iteration - 1, 0)
-    finalists: list[tuple[int, int, list[int]]] = []
     if final_iters > 0:
+        print()
+        print("=" * 60)
+        print(f"RESUMEN FINAL — {final_iters} iteraciones de acción")
+        print("=" * 60)
+        finalists: list[tuple[int, int, list[int]]] = []
         for addr, count in addr_changes.items():
             if count == final_iters:
                 vals = addr_values[addr]
                 finalists.append((len(set(vals)), addr, vals))
         finalists.sort()
-
-    logp("=" * 60)
-    logp(f"FINAL SUMMARY — {final_iters} action iteration(s)")
-    logp("=" * 60)
-    if finalists:
-        for unique_count, addr, vals in finalists[:50]:
+        for unique_count, addr, vals in finalists[:30]:
             seen = sorted(set(vals))
-            logp(
-                f"  0x{addr:06X}: {len(vals) - 1} changes, "
-                f"{unique_count} unique values = {seen}"
+            print(
+                f"  0x{addr:06X}: {len(vals) - 1} cambios, "
+                f"{unique_count} valores únicos = {seen}"
             )
-        if len(finalists) > 50:
-            logp(f"  ... and {len(finalists) - 50} more")
-    else:
-        logp("No consistent candidates found.")
+        if not finalists:
+            print("Sin candidatos consistentes — prueba con más iteraciones,")
+            print("o pausa el juego entre snapshots para reducir el ruido.")
 
-    if finalists:
-        best_unique, best_addr, _ = finalists[0]
-        msg_final = (
-            f"Análisis completo. {len(finalists)} candidatos. "
-            f"Mejor: dirección hex {best_addr:06X} con {best_unique} valores únicos. "
-            f"Detalles en diff log dot t x t."
-        )
-        print(f"\n[OK] Best: 0x{best_addr:06X} ({best_unique} unique values)")
-        print(f"     {len(finalists)} total candidates. See {LOG_FILE}.")
-    else:
-        msg_final = (
-            "Análisis completo. No se encontraron candidatos consistentes. "
-            "Revisa diff log dot t x t."
-        )
-        print(f"\n[!!] No consistent candidates. See {LOG_FILE}.")
-
-    sr.speak(msg_final)
-    log.close()
     memory.disconnect()
-    sr.shutdown()
     return 0
 
 
