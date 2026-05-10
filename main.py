@@ -31,12 +31,34 @@ def diagnostic_dump(memory: MemoryReader, addr: int, size: int) -> None:
         print(f"[diag] RDRAM[0x{addr:08X}..+{size}]: {hexstr}")
 
 
-def detect_stadium(memory: MemoryReader) -> bool:
+def detect_stadium(memory: MemoryReader) -> list[int]:
     # Stadium uses tile-based text rendering, so most on-screen text is NOT
     # stored as ASCII in RAM — but the ROM header field "POKEMON STADIUM"
-    # *can* end up in RDRAM after the game loads, depending on what data
-    # it copies. We try plain and word-swapped (PJ64's host byte order).
-    return bool(memory.scan_for_string(b"POKEMON"))
+    # can end up in RDRAM after the game loads. scan_for_string searches both
+    # plain and word-swapped (PJ64 host byte order) variants and returns the
+    # RDRAM offsets where it matched.
+    return memory.scan_for_string(b"POKEMON")
+
+
+def show_match_context(memory: MemoryReader, addresses: list[int]) -> None:
+    for addr in addresses[:20]:
+        ctx_start = max(0, addr - 8)
+        ctx = memory.read_bytes(ctx_start, 40)
+        if not ctx:
+            continue
+        hex_part = " ".join(f"{b:02X}" for b in ctx)
+        text_part = "".join(chr(b) if 0x20 <= b <= 0x7E else "." for b in ctx)
+        # Word-swapped view (un-swap each 4-byte group)
+        ws = bytearray()
+        for i in range(0, len(ctx), 4):
+            chunk = ctx[i:i + 4]
+            ws.extend(reversed(chunk))
+        ws_text = "".join(chr(b) if 0x20 <= b <= 0x7E else "." for b in ws)
+        print(f"  0x{addr:08X}: {hex_part}")
+        print(f"             plain : {text_part}")
+        print(f"             ws    : {ws_text}")
+    if len(addresses) > 20:
+        print(f"  ... and {len(addresses) - 20} more match(es)")
 
 
 def main() -> int:
@@ -59,9 +81,14 @@ def main() -> int:
     print(f"[OK] Connected to Project64 (RDRAM at 0x{memory.rdram_base:016X})")
     diagnostic_dump(memory, 0x000000, 16)
 
-    if detect_stadium(memory):
-        msg = "Conectado a Project 64. Pokémon Stadium detectado en memoria."
-        print(f"[OK] Stadium detected in RDRAM")
+    matches = detect_stadium(memory)
+    if matches:
+        msg = (
+            f"Conectado a Project 64. Pokémon Stadium detectado: "
+            f"{len(matches)} coincidencias de POKEMON en RDRAM."
+        )
+        print(f"[OK] 'POKEMON' found at {len(matches)} address(es):")
+        show_match_context(memory, matches)
     else:
         msg = (
             "Conectado a Project 64. La RDRAM responde, pero no se detectó "
