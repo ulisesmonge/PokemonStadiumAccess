@@ -47,3 +47,8 @@ They work only while the Project64 window has focus. Change them in
 Not covered: the Kids Club mini-games themselves, some Lab and Gallery
 sub-screens. Other ROM versions (Europe, Japan) and Stadium 2 are not
 supported.
+
+## License
+
+MIT, see `LICENSE`. This covers the mod's code only. No game data is
+included: you need your own copy of the game.
