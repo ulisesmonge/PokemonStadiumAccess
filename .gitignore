@@ -42,3 +42,10 @@ snapshots/
 # Local config overrides
 config.local.py
 .env
+
+# ROM images: never commit them
+*.z64
+*.n64
+*.v64
+*.rom
+*.zip

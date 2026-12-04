@@ -1,60 +1,49 @@
 # Pokémon Stadium Access
 
-Capa de accesibilidad para *Pokémon Stadium* (N64, USA) que envía el contenido
-del juego a lectores de pantalla (NVDA, JAWS, SAPI) en tiempo real.
+Accessibility layer for *Pokémon Stadium* (N64, USA version) on
+Project64. It reads the game's memory and speaks menus and battles
+through your screen reader (NVDA, JAWS or SAPI).
 
-## Arquitectura
+## Requirements
 
-Un solo proceso de Python:
+- Windows, Project64 3.0, and the Pokémon Stadium (USA) ROM.
+- Python 3.10 or newer.
 
-- **`memory_reader.py`** se conecta al proceso de Project64 con `pymem`,
-  localiza la RDRAM del N64 dentro de su memoria, y expone primitivos
-  para leer bytes, enteros, etc.
-- **`screen_reader.py`** envía texto al lector de pantalla activo vía
-  `accessible_output2` (auto-detecta NVDA, JAWS, SAPI). Cae a consola si
-  no hay lector.
-- **`main.py`** orquesta el ciclo: conectar, leer estado, hablar.
-- **`config.py`** mantiene constantes y direcciones de memoria conocidas.
-
-## Requisitos
-
-- **Project64 Debug Edition** (recomendado) o Project64 release. La Debug
-  Edition trae Cheat Search, Memory Viewer y breakpoints, indispensables
-  para descubrir direcciones nuevas. UI accesible con NVDA.
-- **Python 3.10+** en Windows.
-- **NVDA**, **JAWS** o **SAPI** activo (opcional).
-
-## Configuración previa de Project64
-
-Para que la dirección de RDRAM sea fija y la conexión sea instantánea,
-edita `Project64.cfg` y añade en la sección `[default]`:
+## Install
 
 ```
-Fixed Rdram Address=536870912
+python -m pip install -r requirements.txt
 ```
 
-Esto deja la RDRAM en `0x20000000` dentro del proceso. Si no lo configuras,
-`MemoryReader` recurre a un escaneo automático (más lento pero funciona).
+No Project64 settings need to be changed.
 
-## Instalación
+## Use
 
-```powershell
-pip install -r requirements.txt
-```
+1. Open Project64 and load Pokémon Stadium.
+2. Run `python main.py`. You should hear "Pokémon Stadium Access ready."
+3. Switch back to the Project64 window and play. `Ctrl+C` stops it.
 
-## Uso
+If Project64 runs as administrator, run `main.py` as administrator too.
 
-1. Abre Project64 y carga la ROM de *Pokémon Stadium* (USA).
-2. Lanza el script (como administrador, requerido para leer memoria
-   de otros procesos):
-   ```powershell
-   python main.py
-   ```
-3. NVDA debería decir: *"Conectado a Project 64. ROM detectada: POKEMON STADIUM"*.
+## Keys
 
-## Estado
+They work only while the Project64 window has focus. Change them in
+`config.py` if they clash with your controller mapping.
 
-Hito actual: **conexión y detección de ROM**. Los siguientes hitos —
-detección de pantalla actual, cursor del menú principal, lectura de texto
-en pantalla — se construyen sobre la misma base, descubriendo direcciones
-con el debugger de Project64 Debug Edition.
+- `H`: HP of both Pokémon.
+- `E`: status and stat changes.
+- `M`: your moves, with the C button for each and PP left.
+- `T`: your team, with the button that switches to each Pokémon.
+- `R`: repeat the last thing spoken.
+
+## What is read
+
+- Menus: title, main menu, area select, options, cups, Free Battle,
+  Gym Leader Castle, Event Battle, team selection, Kids Club, Gallery,
+  Victory Palace, rules, and parts of the Pokémon Lab.
+- Battle: the game's messages, HP lost or gained after each hit, your
+  turn, the move and Pokémon lists, and who won.
+
+Not covered: the Kids Club mini-games themselves, some Lab and Gallery
+sub-screens. Other ROM versions (Europe, Japan) and Stadium 2 are not
+supported.

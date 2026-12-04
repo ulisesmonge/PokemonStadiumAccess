@@ -17,13 +17,17 @@ with `pymem`, and speaks game text via `accessible_output2`.
 - **Commit only on milestones**, not on every micro-edit.
 
 ## Project64 setup
-Add to `Project64.cfg` under `[Settings]`:
-```
-Fixed Rdram Address=536870912
-```
-That maps RDRAM at `0x20000000`, which is what
-`config.FIXED_RDRAM_ADDRESS` expects. Run Python as Administrator (Windows
-needs it to read another process's memory).
+None. `memory_reader.py` finds everything by itself (verified live on
+Project64 3.0, no administrator rights):
+- The ROM image is read from Project64's own memory (fallback: the
+  game folder in `Project64.cfg`, then `config.ROM_DIR`).
+- RDRAM is located by searching the process for the ROM's boot code
+  (ROM `0x1000`), which the console copies to the entry point
+  (`0x80000400`), then checking `osMemSize` at `+0x318`.
+
+The only dependency is `accessible_output2`. Keep it that way: the mod
+will be shared with other blind players, so setup must stay trivial
+(no emulator config edits, no admin, no manual paths).
 
 ## Word-swapping
 Project64 stores RDRAM in **host byte order** — every 4-byte word is
@@ -31,80 +35,86 @@ reversed compared to N64 native order. To read N64-native bytes, reverse
 each 4-byte chunk after `read_bytes`. A byte at process address `A` lands
 at unswapped offset `(A ^ 3)` relative to a word-aligned block start.
 
-## Discoveries (Pokémon Stadium 1, USA)
+## Approach (since Dec 2026)
+Addresses come from the **pret/pokestadium decompilation**
+(github.com/pret/pokestadium), not from blind diffing. Almost nothing
+there is named, but the C code gives exact struct layouts. Game text
+(names, menu strings, battle templates) is read from the **ROM file**
+in `config.ROM_DIR`; live state is read from RDRAM.
 
-### Pokémon name table
-Starts around RDRAM offset `0x0006F7D4` (Bulbasaur #001). Entry size
-exactly **12 bytes**. Names are word-swapped ASCII embedded with the
-dex number.
+### Fragments
+Most code/data is linked at fake addresses `0x81000000+` and relocated
+at load. `gFragments` (`0x800A58F0`, 240 entries of `{u32 vaddr, u32
+size}`) maps them: id = `((addr & 0x0FF00000) >> 20) - 0x10`, real
+address = `gFragments[id].vaddr + (addr & 0xFFFFF)`. A loaded fragment
+has the magic `"FRAGMENT"` at base+8. `N64Memory.read` resolves these
+transparently, so code uses the decomp's link-time addresses (the
+`D_8xxxxxxx` names).
 
-### Main "doors" menu
-Layout described by user: 1 option above-left (Lab), 2×3 grid of 6
-doors below, Mewtwo locked to the right of the above option.
+### Fixed addresses
+- `gCurrentGameState` `0x80075668` (s32; enum in decomp
+  `include/variables.h`).
+- `D_800AE540` game data: +0 mode, +4 four teams of 0x21C (+2 count,
+  +0x1C six Pokémon of 0x54). Pokémon struct is the Gen-1 layout:
+  +0 species, +2 HP, +5 status, +9 moves[4], +0x20 PP[4], +0x24 level,
+  +0x26 max HP, +0x30 nickname.
 
-- **`0x081722` — main-menu cursor "column" byte.** Responds to all four
-  directions; takes ASCII letter values (not a clean integer index — it
-  is actually a byte inside a description buffer that shifts with the
-  selection). Two right-side options share value `110`.
-- **`0x081710` — disambiguator (row).** Distinguishes top-right from
-  bottom-right. Tuple `(0x081722, 0x081710)` is unique per option.
+### Text archive
+ROM `0x783760`, 46 string tables. File = `u32 count`, `u32
+offsets[count]`, NUL-terminated strings. 30 battle messages, 36 species
+(index = id-1), 37 moves (id-1), 41 statuses. Menu files are noted in
+`menus.py`. Encoding: ASCII, `0x0A` newline, `0xE9` é, `#NN`
+placeholders.
 
-7 unique tuples reported by user (positional names; can be overridden
-in `config.MAIN_MENU_LABELS` once user identifies which is which by
-entering the option):
-- `(101, 32)`  → Opción de arriba (Lab)
-- `(97, 114)`  → Fila uno columna uno
-- `(111, 116)` → Fila uno columna dos
-- `(110, 116)` → Fila uno columna tres
-- `(110, 97)`  → Fila dos columna tres
-- `(112, 117)` → Fila dos columna dos
-- `(46, 111)`  → Fila dos columna uno
+### Battle (fragment 62)
+- `D_84390010`: two pointers, one per side. Active Pokémon data at
+  side+0x68C (HP +0x698, max +0x6B4, status +0x6A1, moves +0x6AB,
+  PP +0x6BE, stat stages +0x6E8). Menu state side+0x664 (1 moves,
+  2 Pokémon list, 4 forfeit). Team pointer side+0x724.
+- `D_843901A0` → message state; text on screen at +0x48 (64 bytes).
+- `D_84390240` → flow; +0x1C mode (1 = choosing commands).
+- No cursors in battle: buttons pick directly (see `battle.py`).
 
-### Description buffer
-`0x081722` is **inside a description text buffer** that the game refills
-when the cursor changes. Reading 4 KB at `0x081000` and un-word-swapping
-yields the description for the currently selected option. Anchoring at
-the cursor byte and walking outward to terminator bytes produces the
-visible text.
+### Status
+Everything above was derived from source and exercised only against
+simulated memory. Verified live so far: connection, title, Menu Select. The rest is **not yet verified against the running game**; when
+something reads wrong live, check the offsets in the decomp first.
+Not covered yet: PC sub-screens Items / BOXes / List, the trade
+machine, Gallery album/print/snap sub-screens, the nine Kids Club
+mini-games themselves (only their menus and instructions are read),
+and the suspend-data dialog (its cursor is a stack local). Stadium 2
+is not started.
 
-Encoding: ASCII for `0x20–0x7E`. Newlines/scroll codes (`0x0A`, `0x0B`)
-appear inside the text — render as space. Terminators are
-`0x00`, `0x0C`, `0x0D`, `0xFE`, `0xFF`. Special characters confirmed:
-**`0xE9` = é** (Stadium uses Latin-1 high-byte values, not the older
-0x87 mapping documented elsewhere). `0xE0`/`0xE1` are PK/Mn ligatures.
+### Lab widgets
+The Lab (fragments 22/23/28) has no static cursors except the Pokédex
+root `D_88826940`. Its screens are widget trees in a per-screen pool:
+walk `gMainPool.listHeadL` (`0x800A60D8`) back to the newest block
+whose pool header has `*(P+0x20) == P+0x28`; the root is `P+0x30`.
+List widget: cursor s32 +0x38, descriptor +0x2C. See `lab.py`.
 
-A `'*'` character isn't used in real descriptions; if it appears it
-marks start of adjacent buffer metadata — `main.py` truncates the text
-at the first `'*'`.
-
-### Known issues
-- Some descriptions are truncated mid-word (e.g. "...four sets of ru"
-  instead of "rules."). The continuation appears to live in a separate
-  slot the multi-line walker doesn't reach. Increasing
-  `max_null_gap` in `get_description` is the first thing to try; if
-  that fails, dump raw bytes around the cut point and look for the
-  rest of the string elsewhere.
+The old description-buffer notes (`0x081722`, `0x081710`) are obsolete;
+`diff.py` and `scan.py` remain as discovery tools.
 
 ## Files
-- `main.py` — connects to PJ64, verifies Stadium loaded (scans for
-  "POKEMON"), then live-reads the menu description from `0x081000`+4 KB
-  using the cursor byte as anchor. Speaks each new description through
-  NVDA. `Ctrl+C` to stop.
-- `memory_reader.py` — `pymem`-based RDRAM locator and reader. Multiple
-  fallback strategies (Fixed Address, large region scan, signature
-  search). Already robust; rarely needs changes.
+- `main.py` — loop: battle tracker, else menu focus; hotkeys.
+- `n64.py` — big-endian view of RDRAM + fragment resolution.
+- `text.py` — ROM text archive and character decoding.
+- `party.py` — Pokémon/team structs and name helpers.
+- `menus.py`, `menus_extra.py`, `lab.py` — one reader per menu screen
+  (cursor → game string).
+- `screens.py` — reader priority order; `current_focus`.
+- `battle.py` — messages, HP deltas, move/team lists, queries.
+- `hotkeys.py` — key polling, only while Project64 has focus.
+- `memory_reader.py` — ctypes process reader; finds ROM and RDRAM
+  automatically (host byte order).
 - `screen_reader.py` — thin wrapper around `accessible_output2`.
-- `config.py` — process name, RDRAM size, Fixed Address, discovered
-  addresses, label table.
-- `diff.py` — discovery tool. Two-axis round-trip: snapshots before/
-  after Right, Left, Down, Up. Filters for addresses that responded to
-  both axes with different deltas. Used to find `0x081722` and
-  `0x081710`.
-- `scan.py` — searches RDRAM for ASCII strings (plain and
-  word-swapped). Used to find the Pokémon name table and the
-  description buffer region.
+- `config.py` — hotkeys, player sides, poll interval.
+- `diff.py`, `scan.py` — discovery tools.
 
 ## Conventions
+- Everything the mod speaks on its own (HP changes, button names,
+  "Your turn"...) is in **English**, to match the USA ROM's text. The
+  user asked for this; don't mix Spanish into spoken output.
 - Don't introduce file logging or NVDA-speaking convenience features in
   helper scripts unless the user asks. The terminal output is fine.
 - Don't pre-build mappings/tables for things the user can identify
