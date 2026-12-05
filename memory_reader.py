@@ -21,6 +21,7 @@ from typing import Iterator, Optional
 
 import config
 import text
+from userdata import t
 
 logger = logging.getLogger(__name__)
 
@@ -114,21 +115,20 @@ class MemoryReader:
     def connect(self) -> bool:
         self.pid = _find_pid(config.PROCESS_NAME)
         if self.pid is None:
-            self.error = "Project64 is not running."
+            self.error = t("project64_not_running")
             return False
         self._handle = _k32.OpenProcess(
             PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, False, self.pid)
         if not self._handle:
-            self.error = ("Could not open Project64. If it runs as "
-                          "administrator, run this program as administrator too.")
+            self.error = t("project64_no_access")
             return False
         self.rom = self._rom_from_memory() or self._rom_from_disk()
         if self.rom is None:
-            self.error = "No game is loaded in Project64."
+            self.error = t("no_game_loaded")
             return False
         self.rdram_base = self._find_rdram(self.rom)
         if self.rdram_base is None:
-            self.error = "Could not find the game's memory. Is the game running?"
+            self.error = t("memory_not_found")
             return False
         logger.info("RDRAM at 0x%X", self.rdram_base)
         return True

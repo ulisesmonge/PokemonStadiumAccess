@@ -108,7 +108,10 @@ The old description-buffer notes (`0x081722`, `0x081710`) are obsolete;
 - `memory_reader.py` — ctypes process reader; finds ROM and RDRAM
   automatically (host byte order).
 - `screen_reader.py` — thin wrapper around `accessible_output2`.
-- `config.py` — hotkeys, player sides, poll interval.
+- `config.py` — player sides, poll interval.
+- `keys.json`, `messages.json` — the query keys and every text the mod
+  says in its own words; the player can edit them. `userdata.py` loads
+  them (`t("key", ...)`, `items("key")`) and falls back to the originals.
 - `build.bat` — PyInstaller build; makes the release zip in `dist`.
 - `diff.py`, `scan.py` — discovery tools.
 
@@ -116,6 +119,8 @@ The old description-buffer notes (`0x081722`, `0x081710`) are obsolete;
 - Everything the mod speaks on its own (HP changes, button names,
   "Your turn"...) is in **English**, to match the USA ROM's text. The
   user asked for this; don't mix Spanish into spoken output.
+- Never hard-code a spoken string or a key: add it to `messages.json`
+  / `keys.json` and use `t()`. The user wants all of it editable.
 - Don't introduce file logging or NVDA-speaking convenience features in
   helper scripts unless the user asks. The terminal output is fine.
 - Don't pre-build mappings/tables for things the user can identify

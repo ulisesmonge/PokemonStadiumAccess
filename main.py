@@ -2,7 +2,7 @@
 Pokémon Stadium Access — speaks menus and battles through the screen reader.
 
 Connects to Project64, then polls the game: the highlighted menu option,
-battle messages, HP changes, and the query hotkeys (see config.HOTKEYS).
+battle messages, HP changes, and the query hotkeys (see keys.json).
 
 Usage:
     python main.py
@@ -18,11 +18,13 @@ import menus
 import party
 import screens
 import text
+import userdata
 from battle import Battle
 from hotkeys import Hotkeys
 from memory_reader import MemoryReader
 from n64 import N64Memory
 from screen_reader import ScreenReader
+from userdata import t
 
 __version__ = "0.1"
 
@@ -64,15 +66,15 @@ class App:
             self.say(getattr(self.battle, command)())
         elif command == "team":
             self.say(menus.order_select_help(self.mem, self.txt)
-                     or "No team data.")
+                     or t("no_team_data"))
         elif command == "moves" and menus.focused_mon:
             mon = menus.focused_mon
             self.say(f"{party.mon_name(self.txt, mon)}: {menus.mon_moves(self.txt, mon)}")
         elif command == "moves":
             self.say(menus.order_select_moves(self.mem, self.txt)
-                     or "No Pokémon selected.")
+                     or t("no_pokemon_selected"))
         else:
-            self.say("Only available in battle.")
+            self.say(t("battle_only"))
 
 
 def main() -> int:
@@ -90,18 +92,24 @@ def main() -> int:
 
     state = mem.s32(GAME_STATE)
     if state is None or not 1 <= state <= 0x82:
-        sr.speak("Pokémon Stadium has not started yet.")
+        sr.speak(t("game_not_started"))
         print(f"[FAIL] Unexpected game state {state}.")
         return 1
 
-    app = App(mem, txt, sr, Hotkeys(config.HOTKEYS, reader.pid))
-    app.say("Pokémon Stadium Access ready.")
+    hotkeys = Hotkeys(userdata.keys(), reader.pid, userdata.default_key)
+    app = App(mem, txt, sr, hotkeys)
+    app.say(t("ready"))
+    for name in userdata.unreadable:
+        app.say(t("file_problem", file=name), interrupt=False)
+    for command, key, default in hotkeys.rejected:
+        app.say(t("key_problem", key=key, command=command, default=default),
+                interrupt=False)
     print("[OK] Running. Ctrl+C to stop.")
     seen_errors: set[str] = set()
     try:
         while True:
             if not reader.is_connected():
-                app.say("Lost connection to Project 64.")
+                app.say(t("lost_connection"))
                 break
             try:
                 app.tick()

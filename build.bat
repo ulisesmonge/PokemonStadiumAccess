@@ -9,11 +9,15 @@ for /f %%v in ('python -c "import main; print(main.__version__)"') do set VERSIO
 python -m PyInstaller --noconfirm --clean --console --log-level WARN ^
   --name PokemonStadiumAccess ^
   --collect-all accessible_output2 ^
+  --add-data "keys.json;." --add-data "messages.json;." ^
   --hidden-import win32com.client ^
   main.py || exit /b 1
 
 copy /y README.md dist\PokemonStadiumAccess\README.txt >nul
 copy /y LICENSE dist\PokemonStadiumAccess\LICENSE.txt >nul
+rem The copies next to the exe are the ones the player edits.
+copy /y keys.json dist\PokemonStadiumAccess\ >nul
+copy /y messages.json dist\PokemonStadiumAccess\ >nul
 
 set ZIP=dist\PokemonStadiumAccess-%VERSION%.zip
 if exist "%ZIP%" del "%ZIP%"

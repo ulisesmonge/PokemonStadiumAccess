@@ -24,12 +24,5 @@ POLL_INTERVAL = 0.05
 # side the game says is played by a person. Use (0,) or (1,) to force one.
 PLAYER_SIDES = None
 
-# Query keys, active only while the Project64 window has focus. Pick keys
-# that are not mapped to the N64 controller in Project64.
-HOTKEYS = {
-    "hp": "H",        # HP of both Pokémon
-    "status": "E",    # status and stat changes
-    "moves": "M",     # moves and PP
-    "team": "T",      # your team
-    "repeat": "R",    # repeat the last thing spoken
-}
+# The query keys are in keys.json and the mod's own texts in
+# messages.json (see userdata.py).

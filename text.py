@@ -13,6 +13,8 @@ import os
 import zipfile
 from typing import Optional
 
+from userdata import t
+
 TEXT_ARCHIVE_ROM = 0x783760
 
 # String-table file numbers inside the archive.
@@ -25,7 +27,7 @@ FILE_STATUSES = 41     # index = status code
 
 _SPECIAL = {
     0x0A: " ", 0x0B: " ",
-    0xA9: " male", 0xBE: " female",
+    0xA9: t("male"), 0xBE: t("female"),
     0xA5: "¥", 0xB7: "·", 0xD7: "×",
     0xE0: "Pk", 0xE1: "Mn",
 }

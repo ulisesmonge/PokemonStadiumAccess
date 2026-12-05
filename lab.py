@@ -15,6 +15,7 @@ import party
 from menus import _t
 from n64 import N64Memory
 from text import FILE_SPECIES, RomText, decode
+from userdata import t
 
 _LIST_HEAD = 0x800A60D8      # gMainPool.listHeadL: newest block header
 _HUB = 0x88000000            # fragment 22
@@ -109,7 +110,7 @@ def _pc_pokemon(mem: N64Memory, txt: RomText, root: int) -> str:
         mon_addr = mem.ptr(items + cur * 4)
         mon = party.read_mon(mem, mon_addr) if mon_addr else None
         if mon and mon.valid:
-            return f"{party.mon_name(txt, mon)}, level {mon.level}"
+            return t("mon_level", name=party.mon_name(txt, mon), level=mon.level)
     return ""
 
 

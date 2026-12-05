@@ -8,6 +8,7 @@ elsewhere never triggers speech.
 
 import ctypes
 from ctypes import wintypes
+from typing import Callable
 
 _user32 = ctypes.windll.user32
 _user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
@@ -16,10 +17,17 @@ _user32.GetForegroundWindow.restype = wintypes.HWND
 _user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 
 _NAMED = {f"F{i}": 0x6F + i for i in range(1, 13)}
+_NAMED.update({f"NUMPAD{i}": 0x60 + i for i in range(10)})
+_NAMED.update({
+    "SPACE": 0x20, "TAB": 0x09, "BACKSPACE": 0x08, "INSERT": 0x2D,
+    "DELETE": 0x2E, "HOME": 0x24, "END": 0x23, "PAGEUP": 0x21,
+    "PAGEDOWN": 0x22, "LEFT": 0x25, "UP": 0x26, "RIGHT": 0x27, "DOWN": 0x28,
+    ",": 0xBC, ".": 0xBE, "-": 0xBD, "+": 0xBB,
+})
 
 
 def _vk(key: str) -> int:
-    key = key.upper()
+    key = "".join(key.upper().split())
     if key in _NAMED:
         return _NAMED[key]
     if len(key) == 1 and (key.isalnum()):
@@ -28,10 +36,22 @@ def _vk(key: str) -> int:
 
 
 class Hotkeys:
-    def __init__(self, bindings: dict[str, str], pid: int | None) -> None:
-        """bindings: command name -> key ("H", "F9", ...)."""
-        self._keys = {cmd: _vk(key) for cmd, key in bindings.items()}
-        self._down = {cmd: False for cmd in bindings}
+    def __init__(self, bindings: dict[str, str], pid: int | None,
+                 default: Callable[[str], str] = lambda command: "") -> None:
+        """bindings: command name -> key ("H", "F9", "Space"...). A key
+        that isn't understood is replaced by default(command) and noted
+        in self.rejected as (command, key, default key)."""
+        self._keys: dict[str, int] = {}
+        self.rejected: list[tuple[str, str, str]] = []
+        for cmd, key in bindings.items():
+            try:
+                self._keys[cmd] = _vk(key)
+            except ValueError:
+                fallback = default(cmd)
+                self.rejected.append((cmd, key, fallback))
+                if fallback:
+                    self._keys[cmd] = _vk(fallback)
+        self._down = {cmd: False for cmd in self._keys}
         self._pid = pid
 
     def _focused(self) -> bool:

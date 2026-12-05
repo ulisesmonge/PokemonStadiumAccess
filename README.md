@@ -41,6 +41,29 @@ They work only while the Project64 window has focus.
 In battle the game has no cursor: each C button picks a move directly,
 so press `M` to hear which button is which.
 
+## Customizing
+
+Two text files next to `PokemonStadiumAccess.exe` can be edited with
+Notepad. Restart the mod after saving.
+
+- `keys.json`: the key for each command. Change only the part after
+  the colon, for example `"hp": "F5"`. You can use letters, digits,
+  `F1` to `F12`, `Space`, `Tab`, `Backspace`, `Insert`, `Delete`,
+  `Home`, `End`, `PageUp`, `PageDown`, the arrows `Left`, `Right`, `Up`
+  and `Down`, `Numpad0` to `Numpad9`, and the comma, period, minus and
+  plus keys. Pick keys that are not mapped to the controller in
+  Project64.
+- `messages.json`: everything the mod says in its own words, such as
+  "Your turn" or the HP announcements. Change only the text after each
+  colon. Words in braces, like `{name}` or `{hp}`, are filled in by
+  the mod: keep them spelled as they are, move them around or leave
+  them out as you like. Text that comes from the game itself (Pokémon,
+  moves, menus, battle messages) is not in this file.
+
+If a file has a mistake, the mod tells you at startup and uses the
+original values. To start over, delete the file and extract it again
+from the zip.
+
 ## What is read
 
 - Menus: title, main menu, area select, options, cups, Free Battle,
@@ -68,7 +91,7 @@ saying which screen you were on.
   administrator too.
 - **A key does nothing.** The Project64 window must have focus. If the
   key is also mapped to the controller in Project64, change one of
-  them (see "Changing the keys").
+  them (see "Customizing").
 - **The window closes or shows an error.** The window prints each error
   once. Copy that text into your report.
 
@@ -83,12 +106,8 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-The only dependency is `accessible_output2`.
-
-### Changing the keys
-
-The keys are in `HOTKEYS` in `config.py`. Edit them and run from
-source, or build your own executable.
+The only dependency is `accessible_output2`. `keys.json` and
+`messages.json` are read from the same folder as `main.py`.
 
 ## Building the executable
 

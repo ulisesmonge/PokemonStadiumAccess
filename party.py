@@ -9,6 +9,7 @@ from typing import Optional
 
 from n64 import N64Memory
 from text import FILE_MOVES, FILE_SPECIES, FILE_STATUSES, RomText, decode
+from userdata import t
 
 GAME_DATA = 0x800AE540        # mode, teams, rosters (size 0x11F8)
 TEAMS = GAME_DATA + 0x004     # 4 teams of TEAM_SIZE bytes
@@ -66,7 +67,7 @@ def read_team(mem: N64Memory, team_addr: int) -> list[Mon]:
 
 
 def species_name(txt: RomText, species: int) -> str:
-    return txt.get(FILE_SPECIES, species - 1) or f"Pokémon {species}"
+    return txt.get(FILE_SPECIES, species - 1) or t("unknown_pokemon", number=species)
 
 
 def mon_name(txt: RomText, mon: Mon) -> str:
@@ -74,7 +75,7 @@ def mon_name(txt: RomText, mon: Mon) -> str:
 
 
 def move_name(txt: RomText, move: int) -> str:
-    return txt.get(FILE_MOVES, move - 1) or f"Move {move}"
+    return txt.get(FILE_MOVES, move - 1) or t("unknown_move", number=move)
 
 
 def status_name(txt: RomText, status: int, fainted: bool = False) -> str:

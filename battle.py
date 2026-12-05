@@ -17,6 +17,7 @@ from typing import Callable, Optional
 import party
 from n64 import N64Memory
 from text import RomText, decode
+from userdata import items, t
 
 SIDES = 0x84390010      # void* [2]
 MESSAGES = 0x843901A0   # pointer to message state (0x4F4)
@@ -37,18 +38,19 @@ _BAR_TIMEOUT = 200    # polls to wait for a bar that never moves
 
 _ACTIVE = 0x690         # start of the block read per side
 _ACTIVE_LEN = 0x60
-MOVE_BUTTONS = ("C-Up", "C-Right", "C-Down", "C-Left")
-SWITCH_BUTTONS_6 = ("C-Up", "C-Left", "B", "C-Right", "C-Down", "A")
-SWITCH_BUTTONS_3 = ("C-Up", "C-Right", "C-Down")
+# Button names and every other text spoken here are in messages.json.
+MOVE_BUTTONS = items("move_buttons")
+SWITCH_BUTTONS_6 = items("switch_buttons_6")
+SWITCH_BUTTONS_3 = items("switch_buttons_3")
 
-_STAGE_NAMES = ("Attack", "Defense", "Speed", "Special", "Accuracy", "Evasion")
-_VOLATILE = (
+_STAGE_NAMES = items("stat_names")
+_VOLATILE = (                # flag byte, mask, message key
     (0, 0x80, "confused"),
     (1, 0x80, "seeded"),
     (1, 0x10, "substitute"),
-    (2, 0x01, "badly poisoned"),
-    (2, 0x02, "Light Screen"),
-    (2, 0x04, "Reflect"),
+    (2, 0x01, "badly_poisoned"),
+    (2, 0x02, "light_screen"),
+    (2, 0x04, "reflect"),
 )
 
 
@@ -244,8 +246,8 @@ class Battle:
         if bar != said and settled:
             self._waiting[i] = 0
             self._said_hp[i] = bar
-            verb = "loses" if bar < said else "regains"
-            self._say(f"{now.name} {verb} {abs(bar - said)}. HP {bar} of {now.max_hp}.")
+            self._say(t("hp_loses" if bar < said else "hp_regains", name=now.name,
+                        amount=abs(bar - said), hp=bar, max_hp=now.max_hp))
         elif bar == said and now.hp != said:
             # The bar never followed: stop trusting it for this side.
             self._waiting[i] += 1
@@ -292,7 +294,7 @@ class Battle:
             self._mode += 1
             if self._mode == _TURN_HOLD:
                 g = self.txt.get
-                self._say(f"Your turn. A: {g(30, 0x9E)}. B: {g(30, 0x9F)}. Start: {g(30, 0xA0)}.")
+                self._say(t("your_turn", a=g(30, 0x9E), b=g(30, 0x9F), start=g(30, 0xA0)))
 
     def _poll_end(self) -> None:
         flow = self.mem.ptr(FLOW)
@@ -301,11 +303,11 @@ class Battle:
             sides = self._sides() or (0, 0)
             humans = [i for i in (0, 1) if self._is_human(i, sides[i])]
             if result == 3:
-                self._say("Draw.")
+                self._say(t("draw"))
             elif len(humans) == 1:
-                self._say("You win." if humans[0] == result - 1 else "You lose.")
+                self._say(t("you_win" if humans[0] == result - 1 else "you_lose"))
             else:
-                self._say(f"Player {result} wins.")
+                self._say(t("player_wins", player=result))
         self._ended = result in (1, 2, 3)
 
     # -- queries (hotkeys) -------------------------------------------------
@@ -324,16 +326,18 @@ class Battle:
 
     def hp(self) -> str:
         parts = []
-        for i, label in ((self._player(), ""), (1 - self._player(), "Opponent: ")):
+        for i in (self._player(), 1 - self._player()):
             side = self._side(i)
             a = self._active(side) if side else None
             if a:
-                parts.append(f"{label}{a.name}, level {a.level}, HP {a.shown_hp} of {a.max_hp}")
-        return ". ".join(parts) or "No HP data."
+                line = t("hp_line", name=a.name, level=a.level,
+                         hp=a.shown_hp, max_hp=a.max_hp)
+                parts.append(line if i == self._player() else t("opponent", text=line))
+        return ". ".join(parts) or t("no_hp_data")
 
     def status(self) -> str:
         parts = []
-        for i, label in ((self._player(), ""), (1 - self._player(), "Opponent: ")):
+        for i in (self._player(), 1 - self._player()):
             side = self._side(i)
             a = self._active(side) if side else None
             if not a:
@@ -341,13 +345,14 @@ class Battle:
             seen = self._seen[i]
             flags, stages = seen[1:] if seen and seen[0] == a.key else (a.flags, a.stages)
             bits = [self._condition(a.shown_status, a.shown_hp == 0)]
-            bits += [name for idx, mask, name in _VOLATILE if flags[idx] & mask]
+            bits += [t(key) for idx, mask, key in _VOLATILE if flags[idx] & mask]
             for stage, name in zip(stages, _STAGE_NAMES):
                 if 1 <= stage <= 13 and stage != 7:
-                    bits.append(f"{name} {stage - 7:+d}")
-            bits = [b for b in bits if b] or ["no status changes"]
-            parts.append(f"{label}{a.name}: " + ", ".join(bits))
-        return ". ".join(parts) or "No status data."
+                    bits.append(t("stat_change", stat=name, change=stage - 7))
+            bits = [b for b in bits if b] or [t("no_status_changes")]
+            line = t("status_line", name=a.name, changes=", ".join(bits))
+            parts.append(line if i == self._player() else t("opponent", text=line))
+        return ". ".join(parts) or t("no_status_data")
 
     def _condition(self, status: int, fainted: bool) -> str:
         """Status condition in the game's words; empty when healthy (the
@@ -360,8 +365,9 @@ class Battle:
         side = self._side(self._player() if i is None else i)
         a = self._active(side) if side else None
         if not a:
-            return "No move data."
-        parts = [f"{MOVE_BUTTONS[n]}: {party.move_name(self.txt, move)}, {a.pp[n]} PP"
+            return t("no_move_data")
+        parts = [t("move_line", button=MOVE_BUTTONS[n],
+                   move=party.move_name(self.txt, move), pp=a.pp[n])
                  for n, move in enumerate(a.moves) if move]
         return ". ".join(parts)
 
@@ -370,13 +376,15 @@ class Battle:
         side = self._side(i)
         mons = self._team(side) if side else []
         if not mons:
-            return "No team data."
+            return t("no_team_data")
         names = SWITCH_BUTTONS_3 if len(mons) <= 3 else SWITCH_BUTTONS_6
         parts = []
         for n, mon in enumerate(mons):
             hp = mon.hp
             state = self._condition(mon.status, hp == 0)
-            prefix = f"{names[n]}: " if buttons and n < len(names) else ""
-            parts.append(f"{prefix}{party.mon_name(self.txt, mon)}, "
-                         f"HP {hp} of {mon.max_hp}" + (f", {state}" if state else ""))
+            line = t("team_line", name=party.mon_name(self.txt, mon),
+                     hp=hp, max_hp=mon.max_hp) + (f", {state}" if state else "")
+            if buttons and n < len(names):
+                line = t("button_prefix", button=names[n], text=line)
+            parts.append(line)
         return ". ".join(parts)

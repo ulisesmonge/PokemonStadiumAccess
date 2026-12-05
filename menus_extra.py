@@ -11,6 +11,7 @@ from typing import Optional
 from menus import _t
 from n64 import N64Memory
 from text import FILE_SPECIES, RomText, decode
+from userdata import t
 
 # -- Title --------------------------------------------------------------------
 
@@ -18,7 +19,7 @@ def title(mem: N64Memory, txt: RomText) -> Optional[str]:
     ready = mem.s32(0x82100EC8)
     if ready is None:
         return None
-    return "Title screen. Press Start." if ready == 1 else ""
+    return t("title_screen") if ready == 1 else ""
 
 
 # -- Menu Select message box (suspend data, missing pak...) ----------------------
@@ -42,7 +43,7 @@ def pak_select(mem: N64Memory, txt: RomText) -> Optional[str]:
     slot = mem.read(0x81303FA8 + cur * 0x16, 0x16)
     name = decode(slot[8:0x16]) if slot else ""
     status = _t(txt, 31, 0xE) if slot and slot[0] == 2 else name
-    return f"Controller {cur + 1}. {status}. {_t(txt, 31, 0x12)}"
+    return t("controller", number=cur + 1) + f". {status}. {_t(txt, 31, 0x12)}"
 
 
 def pak_error(mem: N64Memory, txt: RomText) -> Optional[str]:
@@ -89,7 +90,7 @@ def kids_club(mem: N64Memory, txt: RomText) -> Optional[str]:
     if phase == 1:
         return _t(txt, 29, 0x10 if mode == 1 else 0x11)
     if phase == 2:
-        return f"{_t(txt, 29, 0)} {'Done' if row == 1 else 'Join'}"
+        return f"{_t(txt, 29, 0)} " + t("done" if row == 1 else "join")
     if phase == 3:
         return f"{_t(txt, 29, 0x12)} {wins}"
     if phase == 4:

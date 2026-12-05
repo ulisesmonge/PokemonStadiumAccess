@@ -16,6 +16,7 @@ from typing import Callable, Optional
 import party
 from n64 import N64Memory
 from text import RomText
+from userdata import items, t
 
 _PLACEHOLDER = re.compile(r"#\d\d")
 
@@ -23,7 +24,12 @@ Reader = Callable[[N64Memory, RomText], Optional[str]]
 
 
 def _t(txt: RomText, file_no: int, index: int) -> str:
+    """A string of the game's own text."""
     return _PLACEHOLDER.sub("", txt.get(file_no, index) or "").strip()
+
+
+def _level(txt: RomText, mon: party.Mon) -> str:
+    return t("mon_level", name=party.mon_name(txt, mon), level=mon.level)
 
 
 # -- Menu Select: Stadium / Event Battle / Options / Gallery / Battle Now ---
@@ -76,7 +82,7 @@ def cup_select(mem: N64Memory, txt: RomText) -> Optional[str]:
     if cur is None:
         return None
     if cur == 6:
-        return "Cancel"
+        return t("cancel")
     if not 0 <= cur < 6:
         return ""
     return f"{_t(txt, 0x13, cur)}. {_t(txt, 0x13, cur + 6)}"
@@ -87,7 +93,7 @@ def round_select(mem: N64Memory, txt: RomText) -> Optional[str]:
     top = mem.s16(0x82E023AA)
     if cur is None or top is None:
         return None
-    return f"Option {cur + 1} of {top + 1}"
+    return t("option_of", number=cur + 1, total=top + 1)
 
 
 def battle_submenu(mem: N64Memory, txt: RomText) -> Optional[str]:
@@ -108,11 +114,11 @@ def free_battle(mem: N64Memory, txt: RomText) -> Optional[str]:
         return None
     if phase == 1:
         side = mem.s16(0x84002D18) or 0
-        return f"{_t(txt, 0xF, 1)}. Side one, position {side + 1}"
+        return f"{_t(txt, 0xF, 1)}. " + t("side_one_position", number=side + 1)
     if phase == 2:
         opp = mem.s16(0x84002D1A) or 0
-        who = _t(txt, 0xF, 15) if opp == 3 else f"position {opp + 1}"
-        return f"{_t(txt, 0xF, 1)}. Opponent, {who}"
+        who = _t(txt, 0xF, 15) if opp == 3 else t("position", number=opp + 1)
+        return f"{_t(txt, 0xF, 1)}. " + t("opponent_choice", who=who)
     if phase == 3:
         cur = mem.s16(0x84002D20) or 0
         if 0 <= cur < 5:
@@ -160,7 +166,7 @@ def event_battle(mem: N64Memory, txt: RomText) -> Optional[str]:
 
 # -- Order select: pick 3 of your 6 with the buttons --------------------------
 
-ORDER_BUTTONS = ("B", "C-Left", "C-Up", "A", "C-Down", "C-Right")
+ORDER_BUTTONS = items("order_buttons")
 _ORDER_COUNT = 0x8480379C     # s32 number of player structs
 _ORDER_PLAYERS = 0x848037A0   # structs of 0x4B20 bytes, side 0 first
 
@@ -206,11 +212,11 @@ def order_select(mem: N64Memory, txt: RomText) -> Optional[str]:
         return _t(txt, 0x12, 8)
     if phase == 4 and d[0x16] < len(mons):
         mon = mons[d[0x16]]
-        return f"{party.mon_name(txt, mon)}, level {mon.level}. {mon_moves(txt, mon)}"
+        return f"{_level(txt, mon)}. {mon_moves(txt, mon)}"
     if count == 0 or count > 6:
         return _t(txt, 0x12, 0)
     slot = d[0x0C + count - 1]
-    name = party.mon_name(txt, mons[slot]) if slot < len(mons) else f"slot {slot + 1}"
+    name = party.mon_name(txt, mons[slot]) if slot < len(mons) else t("slot", number=slot + 1)
     return f"{count}: {name}"
 
 
@@ -220,12 +226,13 @@ def order_select_help(mem: N64Memory, txt: RomText) -> Optional[str]:
     mine = next((s for s in structs if not s[2]), None)
     if mine is None:
         return None
-    parts = [f"{ORDER_BUTTONS[i]}: {party.mon_name(txt, m)}, level {m.level}"
+    parts = [t("button_prefix", button=ORDER_BUTTONS[i], text=_level(txt, m))
              for i, m in enumerate(mine[1])]
     for other in structs:
         if other is not mine and other[0][3] != mine[0][3]:
-            names = ", ".join(f"{party.mon_name(txt, m)} level {m.level}" for m in other[1])
-            parts.append(f"Opponent: {names}")
+            names = ", ".join(t("mon_level_short", name=party.mon_name(txt, m),
+                                level=m.level) for m in other[1])
+            parts.append(t("opponent", text=names))
     return ". ".join(parts)
 
 
@@ -279,8 +286,8 @@ def _ts_describe(txt: RomText, mon: Optional[party.Mon], prefix: str = "") -> st
     global focused_mon
     focused_mon = mon
     if mon is None:
-        return f"{prefix}empty"
-    return f"{prefix}{party.mon_name(txt, mon)}, level {mon.level}"
+        return prefix + t("empty")
+    return prefix + _level(txt, mon)
 
 
 def _ts_list_entry(mem: N64Memory) -> Optional[int]:
@@ -324,14 +331,14 @@ def team_select(mem: N64Memory, txt: RomText) -> Optional[str]:
         mon = _ts_mon(mem, entry) if entry else None
         if mon:
             focused_mon = mon
-            return f"{party.mon_name(txt, mon)}, level {mon.level}. {mon_moves(txt, mon)}"
+            return f"{_level(txt, mon)}. {mon_moves(txt, mon)}"
         return ""
 
     # 3. Where the Pokémon come from.
     if mem.s16(_TS_SOURCE_STATE) == 3:
         cur = mem.s16(_TS_SOURCE_CURSOR)
         if cur is not None and 0 <= cur < 4:
-            return f"{_t(txt, 0x1A, 0xB)} Game Boy {cur + 1}"
+            return f"{_t(txt, 0x1A, 0xB)} " + t("game_boy", number=cur + 1)
         if cur == 4:
             return f"{_t(txt, 0x1A, 0xB)} {_t(txt, 0x1A, 0xE)}"
         if cur == 5:
@@ -350,7 +357,7 @@ def team_select(mem: N64Memory, txt: RomText) -> Optional[str]:
         slot = col + row * 3
         if 0 <= slot < 6:
             mon = _ts_mon(mem, _TS_PARTY + 0x30 + slot * _TS_ENTRY)
-            return _ts_describe(txt, mon, f"Slot {slot + 1}: ")
+            return _ts_describe(txt, mon, t("slot_prefix", number=slot + 1))
         return ""
 
     # 6. Registered teams.
