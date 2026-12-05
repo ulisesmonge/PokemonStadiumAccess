@@ -36,6 +36,8 @@ They work only while the Project64 window has focus.
 - `E`: status and stat changes.
 - `M`: your moves, with the C button, type and PP left for each.
 - `T`: your team, with the button that switches to each Pokémon.
+- `Y`: the opponent: their team while you choose your Pokémon, their
+  Pokémon in play during battle.
 - `R`: repeat the last thing spoken.
 
 In battle the game has no cursor: each C button picks a move directly,

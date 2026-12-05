@@ -324,9 +324,13 @@ class Battle:
                     return i
         return 0
 
-    def hp(self) -> str:
+    def opponent(self) -> str:
+        """The rival's Pokémon in play (their team is not on screen)."""
+        return self.hp(sides=(1 - self._player(),))
+
+    def hp(self, sides: Optional[tuple[int, ...]] = None) -> str:
         parts = []
-        for i in (self._player(), 1 - self._player()):
+        for i in sides or (self._player(), 1 - self._player()):
             side = self._side(i)
             a = self._active(side) if side else None
             if a:

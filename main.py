@@ -56,8 +56,13 @@ class App:
             focus = screens.current_focus(self.mem, self.txt)
             if focus[0] != "order_select":
                 self._rival_said = False
+            # The rival panel fills in a moment after the screen opens:
+            # say it with the first text if it is there, else when it is.
+            rival = self._rival() if focus[0] == "order_select" else ""
             if focus != self._focus and focus[1]:
-                self.say(self._rival() + focus[1])
+                self.say(f"{rival}. {focus[1]}" if rival else focus[1])
+            elif rival:
+                self.say(rival, interrupt=False)
             self._focus = focus
         else:
             self._rival_said = False
@@ -70,7 +75,7 @@ class App:
             return ""
         intro = menus.order_select_intro(self.mem, self.txt)
         self._rival_said = bool(intro)
-        return f"{intro}. " if intro else ""
+        return intro
 
     def _command(self, command: str, in_battle: bool) -> None:
         if command == "repeat":
@@ -79,6 +84,9 @@ class App:
             self.say(getattr(self.battle, command)())
         elif command == "team":
             self.say(menus.order_select_help(self.mem, self.txt)
+                     or t("no_team_data"))
+        elif command == "opponent":
+            self.say(menus.order_select_intro(self.mem, self.txt)
                      or t("no_team_data"))
         elif command == "moves" and menus.focused_mon:
             mon = menus.focused_mon

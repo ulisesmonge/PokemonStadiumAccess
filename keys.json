@@ -3,5 +3,6 @@
   "status": "E",
   "moves": "M",
   "team": "T",
+  "opponent": "Y",
   "repeat": "R"
 }

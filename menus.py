@@ -221,14 +221,14 @@ def order_select(mem: N64Memory, txt: RomText) -> Optional[str]:
 
 
 def order_select_help(mem: N64Memory, txt: RomText) -> Optional[str]:
-    """Which button picks which Pokémon, then the rival's six."""
+    """Which button picks which of your Pokémon."""
     structs = _order_structs(mem)
     mine = next((s for s in structs if not s[2]), None)
     if mine is None:
         return None
     parts = [t("button_prefix", button=ORDER_BUTTONS[i], text=_level(txt, m))
              for i, m in enumerate(mine[1])]
-    return ". ".join(parts + _order_opponents(txt, structs, mine))
+    return ". ".join(parts)
 
 
 def _order_opponents(txt: RomText, structs: list, mine: tuple) -> list[str]:
@@ -236,7 +236,7 @@ def _order_opponents(txt: RomText, structs: list, mine: tuple) -> list[str]:
     the six Pokémon with their levels."""
     parts = []
     for other in structs:
-        if other is not mine and other[0][3] != mine[0][3]:
+        if other is not mine and other[0][3] != mine[0][3] and other[1]:
             names = ", ".join(t("mon_level_short", name=party.mon_name(txt, m),
                                 level=m.level) for m in other[1])
             who = t("trainer_team", trainer=other[3], team=names) if other[3] else names
