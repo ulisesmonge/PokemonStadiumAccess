@@ -41,7 +41,7 @@ class App:
         self.battle = Battle(mem, txt, self.say, config.PLAYER_SIDES)
         self.last_spoken = ""
         self._focus: tuple[str | None, str | None] = (None, None)
-        self._rival_said = False
+        self._intro_said: str | None = None
 
     def say(self, message: str, interrupt: bool = True) -> None:
         if not message:
@@ -54,27 +54,31 @@ class App:
         in_battle = self.battle.poll()
         if not in_battle:
             focus = screens.current_focus(self.mem, self.txt)
-            if focus[0] != "order_select":
-                self._rival_said = False
-            # The rival panel fills in a moment after the screen opens:
+            # A screen's banner can fill in a moment after it opens:
             # say it with the first text if it is there, else when it is.
-            rival = self._rival() if focus[0] == "order_select" else ""
+            intro = self._intro(focus[0])
             if focus != self._focus and focus[1]:
-                self.say(f"{rival}. {focus[1]}" if rival else focus[1])
-            elif rival:
-                self.say(rival, interrupt=False)
+                self.say(f"{intro}. {focus[1]}" if intro else focus[1])
+            elif intro:
+                self.say(intro, interrupt=False)
             self._focus = focus
         else:
-            self._rival_said = False
+            self._intro_said = None
         for command in self.hotkeys.poll():
             self._command(command, in_battle)
 
-    def _rival(self) -> str:
-        """The rival and their team, once each time the order screen opens."""
-        if self._rival_said:
+    def _intro(self, screen: str | None) -> str:
+        """What the screen shows besides its cursor (the rival and their
+        team, the battle banner...), once each time it opens."""
+        reader = screens.INTROS.get(screen or "")
+        if reader is None:
+            self._intro_said = None
             return ""
-        intro = menus.order_select_intro(self.mem, self.txt)
-        self._rival_said = bool(intro)
+        if self._intro_said == screen:
+            return ""
+        intro = reader(self.mem, self.txt)
+        if intro:
+            self._intro_said = screen
         return intro
 
     def _command(self, command: str, in_battle: bool) -> None:

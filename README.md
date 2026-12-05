@@ -69,14 +69,19 @@ from the zip.
 ## What is read
 
 - Menus: title, main menu, area select, options, cups, Free Battle,
-  Gym Leader Castle, Event Battle, team selection, Kids Club, Gallery,
-  Victory Palace, rules, and parts of the Pokémon Lab.
+  Gym Leader Castle, Event Battle, team selection, Kids Club menus,
+  Victory Palace, rules, prizes and the credits.
+- The Pokémon Lab (Pokédex, PC and trade machine) and the Gallery.
+- Before a battle: the opponent and their Pokémon. Summaries with
+  types, stats and moves.
 - Battle: the game's messages, HP lost or gained after each hit, your
-  turn, the move and Pokémon lists, and who won.
+  turn, the move list with types and PP, the Pokémon list, and who
+  won.
 
-Not covered yet: the Kids Club mini-games themselves, and some Lab and
-Gallery sub-screens. Other ROM versions (Europe, Japan) and Pokémon
-Stadium 2 are not supported.
+Not covered yet: the Kids Club mini-games themselves. Other ROM
+versions (Europe, Japan) and Pokémon Stadium 2 are not supported.
+
+`CHANGELOG.txt` lists what each version added.
 
 This is version 0.2, an early release. Please report anything that is
 read wrong or not read at all in the

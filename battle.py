@@ -11,6 +11,7 @@ Addresses and offsets come from the pret/pokestadium decompilation
 0xA0C-byte struct; the active Pokémon's battle data sits at +0x68C.
 """
 
+import struct
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -22,6 +23,8 @@ from userdata import items, t
 SIDES = 0x84390010      # void* [2]
 MESSAGES = 0x843901A0   # pointer to message state (0x4F4)
 FLOW = 0x84390240       # pointer to flow state (0xE0)
+TIMER = 0x84390128      # f32 frames left of the battle time limit
+TIME_LIMIT = party.GAME_DATA + 0x11EE   # u8 minutes; 0 = no limit, no clock
 
 # Message box type -> offsets of the text slots it shows, top to bottom.
 _BOX_SLOTS = {
@@ -337,7 +340,20 @@ class Battle:
                 line = t("hp_line", name=a.name, level=a.level,
                          hp=a.shown_hp, max_hp=a.max_hp)
                 parts.append(line if i == self._player() else t("opponent", text=line))
+        clock = self._clock() if sides is None else ""
+        if clock and parts:
+            parts.append(clock)
         return ". ".join(parts) or t("no_hp_data")
+
+    def _clock(self) -> str:
+        """Time left, when the battle has a time limit and shows its clock."""
+        raw = self.mem.read(TIMER, 4)
+        if not raw or not self.mem.u8(TIME_LIMIT):
+            return ""
+        seconds = int(struct.unpack(">f", raw)[0] / 30)
+        if not 0 <= seconds <= 99 * 60:
+            return ""
+        return t("time_left", minutes=seconds // 60, seconds=seconds % 60)
 
     def status(self) -> str:
         parts = []
@@ -370,10 +386,16 @@ class Battle:
         a = self._active(side) if side else None
         if not a:
             return t("no_move_data")
-        parts = [t("move_line", button=MOVE_BUTTONS[n],
-                   move=party.move_name(self.txt, move),
-                   type=party.move_type(self.txt, move), pp=a.pp[n])
-                 for n, move in enumerate(a.moves) if move]
+        # The menu greys out a move that cannot be chosen (no PP, disabled).
+        blocked = self.mem.read(side + 0x715, 4) or bytes(4)
+        parts = []
+        for n, move in enumerate(a.moves):
+            if not move:
+                continue
+            line = t("move_line", button=MOVE_BUTTONS[n],
+                     move=party.move_name(self.txt, move),
+                     type=party.move_type(self.txt, move), pp=a.pp[n])
+            parts.append(t("move_unavailable", text=line) if blocked[n] == 1 else line)
         return ". ".join(parts)
 
     def team(self, i: Optional[int] = None, buttons: bool = True) -> str:
@@ -388,7 +410,7 @@ class Battle:
             hp = mon.hp
             state = self._condition(mon.status, hp == 0)
             line = t("team_line", name=party.mon_name(self.txt, mon),
-                     hp=hp, max_hp=mon.max_hp) + (f", {state}" if state else "")
+                     level=mon.level, hp=hp, max_hp=mon.max_hp) + (f", {state}" if state else "")
             if buttons and n < len(names):
                 line = t("button_prefix", button=names[n], text=line)
             parts.append(line)

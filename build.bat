@@ -15,6 +15,7 @@ python -m PyInstaller --noconfirm --clean --console --log-level WARN ^
 
 copy /y README.md dist\PokemonStadiumAccess\README.txt >nul
 copy /y LICENSE dist\PokemonStadiumAccess\LICENSE.txt >nul
+copy /y CHANGELOG.md dist\PokemonStadiumAccess\CHANGELOG.txt >nul
 rem The copies next to the exe are the ones the player edits.
 copy /y keys.json dist\PokemonStadiumAccess\ >nul
 copy /y messages.json dist\PokemonStadiumAccess\ >nul

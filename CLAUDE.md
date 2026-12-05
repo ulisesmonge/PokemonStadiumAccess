@@ -84,11 +84,21 @@ placeholders.
 Everything above was derived from source and exercised only against
 simulated memory. Verified live so far: connection, title, Menu Select. The rest is **not yet verified against the running game**; when
 something reads wrong live, check the offsets in the decomp first.
-Not covered yet: PC sub-screens Items / BOXes / List, the trade
-machine, Gallery album/print/snap sub-screens, the nine Kids Club
-mini-games themselves (only their menus and instructions are read),
-and the suspend-data dialog (its cursor is a stack local). Stadium 2
-is not started.
+Not covered yet: the nine Kids Club mini-games themselves (only
+their menus and instructions are read), the Options "delete saved
+data" confirmation (no static says it is open), the gallery print
+run (fragment 49), and pictures in general. Stadium 2 is not
+started.
+
+Cursors that live in stack locals (suspend-data and delete dialogs,
+Surfing Pikachu reward) are read by `menus_more._parked`: the game
+thread sleeps in `osRecvMesg` each frame, so its saved context
+gives the waiting function and its frame. Unverified live; each
+reader has a fallback without the cursor.
+
+Screens with a banner besides their cursor (rival's team in order
+select, cup/gym and battle number between battles) register it in
+`screens.INTROS`; `main.py` says it once each time the screen opens.
 
 ### Lab widgets
 The Lab (fragments 22/23/28) has no static cursors except the Pokédex
@@ -105,8 +115,8 @@ The old description-buffer notes (`0x081722`, `0x081710`) are obsolete;
 - `n64.py` — big-endian view of RDRAM + fragment resolution.
 - `text.py` — ROM text archive and character decoding.
 - `party.py` — Pokémon/team structs and name helpers.
-- `menus.py`, `menus_extra.py`, `lab.py` — one reader per menu screen
-  (cursor → game string).
+- `menus.py`, `menus_extra.py`, `menus_more.py`, `lab.py`, `lab_pc.py`,
+  `lab_gallery.py` — one reader per menu screen (cursor → game string).
 - `screens.py` — reader priority order; `current_focus`.
 - `battle.py` — messages, HP deltas, move/team lists, queries.
 - `hotkeys.py` — key polling, only while Project64 has focus.
