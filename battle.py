@@ -291,7 +291,9 @@ class Battle:
     def _poll_turn(self) -> None:
         # The mode flickers to 1 around forced switches: wait until it
         # holds and the message box is gone before calling the turn.
-        if self._flow_mode() != 1:
+        # A fainted Pokémon still in play means a switch comes first.
+        fainted = any(a is not None and a.hp == 0 for a in self._last)
+        if self._flow_mode() != 1 or fainted:
             self._mode = 0
         elif not self._message:
             self._mode += 1
@@ -337,7 +339,7 @@ class Battle:
             side = self._side(i)
             a = self._active(side) if side else None
             if a:
-                line = t("hp_line", name=a.name, level=a.level,
+                line = t("hp_line", name=party.label(self.txt, a.name, a.species), level=a.level,
                          hp=a.shown_hp, max_hp=a.max_hp)
                 parts.append(line if i == self._player() else t("opponent", text=line))
         clock = self._clock() if sides is None else ""
@@ -409,7 +411,7 @@ class Battle:
         for n, mon in enumerate(mons):
             hp = mon.hp
             state = self._condition(mon.status, hp == 0)
-            line = t("team_line", name=party.mon_name(self.txt, mon),
+            line = t("team_line", name=party.mon_label(self.txt, mon),
                      level=mon.level, hp=hp, max_hp=mon.max_hp) + (f", {state}" if state else "")
             if buttons and n < len(names):
                 line = t("button_prefix", button=names[n], text=line)

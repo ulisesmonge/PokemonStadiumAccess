@@ -42,6 +42,7 @@ class App:
         self.last_spoken = ""
         self._focus: tuple[str | None, str | None] = (None, None)
         self._intro_said: str | None = None
+        self._battle_ticks = 0
 
     def say(self, message: str, interrupt: bool = True) -> None:
         if not message:
@@ -58,12 +59,18 @@ class App:
             # say it with the first text if it is there, else when it is.
             intro = self._intro(focus[0])
             if focus != self._focus and focus[1]:
-                self.say(f"{intro}. {focus[1]}" if intro else focus[1])
+                if focus[0] not in screens.INTROS:
+                    self._intro_said = None
+                self.say(f"{intro.rstrip('.')}. {focus[1]}" if intro else focus[1])
             elif intro:
                 self.say(intro, interrupt=False)
             self._focus = focus
+            self._battle_ticks = 0
         else:
-            self._intro_said = None
+            # A battle that is really on, not a stray read while loading.
+            self._battle_ticks += 1
+            if self._battle_ticks >= 20:
+                self._intro_said = None
         for command in self.hotkeys.poll():
             self._command(command, in_battle)
 
@@ -72,13 +79,13 @@ class App:
         team, the battle banner...), once each time it opens."""
         reader = screens.INTROS.get(screen or "")
         if reader is None:
-            self._intro_said = None
             return ""
-        if self._intro_said == screen:
-            return ""
+        # Screens flicker while they load, so "once" goes by the text:
+        # it is forgotten when a battle starts or another screen speaks.
         intro = reader(self.mem, self.txt)
-        if intro:
-            self._intro_said = screen
+        if not intro or intro == self._intro_said:
+            return ""
+        self._intro_said = intro
         return intro
 
     def _command(self, command: str, in_battle: bool) -> None:

@@ -1,6 +1,6 @@
-# Changelog
+﻿# Changelog
 
-## 0.2 (not released yet)
+## 0.2 (December 4, 2026)
 
 Most of what is new here was written from the game's source layout and
 has not been played through yet. If something is read wrong or not at
@@ -22,6 +22,9 @@ all, please report the screen you were on.
   opponent's name and their six Pokémon with levels.
 - `T` on that screen now lists only your own Pokémon; `Y` lists the
   opponent's.
+- A Pokémon with a nickname is said with its species too, as in
+  "BUZZACE (ELECTABUZZ)", in the lists before a battle and in the
+  `H`, `T` and `Y` answers during it.
 - The summary of a Pokémon says its types, HP and stats, and the type
   of each move.
 - The screen between battles says where you are (cup, ball and battle

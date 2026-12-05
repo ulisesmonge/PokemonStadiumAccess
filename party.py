@@ -78,6 +78,19 @@ def mon_name(txt: RomText, mon: Mon) -> str:
     return mon.nickname or species_name(txt, mon.species)
 
 
+def label(txt: RomText, nickname: str, species: int) -> str:
+    """Nickname plus the species when they differ. The game shows the
+    species as a picture or model next to the nickname, never as text."""
+    kind = species_name(txt, species)
+    if not nickname or nickname.strip().upper() == kind.strip().upper():
+        return nickname or kind
+    return t("nickname_species", nickname=nickname, species=kind)
+
+
+def mon_label(txt: RomText, mon: Mon) -> str:
+    return label(txt, mon.nickname, mon.species)
+
+
 def move_name(txt: RomText, move: int) -> str:
     return txt.get(FILE_MOVES, move - 1) or t("unknown_move", number=move)
 

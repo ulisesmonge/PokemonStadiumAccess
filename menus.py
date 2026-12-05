@@ -29,7 +29,7 @@ def _t(txt: RomText, file_no: int, index: int) -> str:
 
 
 def _level(txt: RomText, mon: party.Mon) -> str:
-    return t("mon_level", name=party.mon_name(txt, mon), level=mon.level)
+    return t("mon_level", name=party.mon_label(txt, mon), level=mon.level)
 
 
 def _fill(txt: RomText, file_no: int, index: int, **values) -> str:
@@ -263,9 +263,15 @@ def gym_castle(mem: N64Memory, txt: RomText) -> Optional[str]:
     if not 0 <= cur < 12:
         return ""
     place, leader = _gc_entry(mem, cur)
+    box = mem.s16(_GC_BOX) or 0
+    # The cursor sits on the first gym until the screen is set up (the
+    # portraits are loaded right after it), and on the old gym while
+    # the key message opens and closes.
+    if 0 < box < 0x50 or not mem.u32(_GC_TABLE + 7 * 0x28 + 0x24):
+        return ""
 
     # 1. "Received the key from..." after clearing a gym.
-    if mem.s16(_GC_BOX) == 0x50:
+    if box == 0x50:
         if cur == 7:
             return _t(txt, 0x19, 0xC)
         if cur == 10:
@@ -316,7 +322,7 @@ def _ev_panel(mem: N64Memory, txt: RomText, base: int) -> str:
         mon = party.read_mon(mem, addr)
         if not mon or not mon.species:
             continue
-        text = t("mon_level_short", name=party.mon_name(txt, mon), level=mon.level)
+        text = t("mon_level_short", name=party.mon_label(txt, mon), level=mon.level)
         if mem.u8(addr + 0x25):               # drawn on a red panel
             text = t("not_eligible", text=text)
         mons.append(text)
@@ -453,7 +459,7 @@ def _order_opponents(txt: RomText, structs: list, mine: tuple) -> list[str]:
     parts = []
     for other in structs:
         if other is not mine and other[0][3] != mine[0][3] and other[1]:
-            names = ", ".join(t("mon_level_short", name=party.mon_name(txt, m),
+            names = ", ".join(t("mon_level_short", name=party.mon_label(txt, m),
                                 level=m.level) for m in other[1])
             who = t("trainer_team", trainer=other[3], team=names) if other[3] else names
             parts.append(t("opponent", text=who))
@@ -593,7 +599,7 @@ def _ts_registered(mem: N64Memory, txt: RomText) -> str:
     mons = [m for m in (_ts_mon(mem, node + i * _TS_ENTRY) for i in range(6)) if m]
     if not mons:
         return f"{number}: {t('empty')}"
-    names = ", ".join(t("mon_level_short", name=party.mon_name(txt, m), level=m.level)
+    names = ", ".join(t("mon_level_short", name=party.mon_label(txt, m), level=m.level)
                       for m in mons)
     ident = int.from_bytes(tail[0:2], "big")
     return _say(f"{number}: {decode(tail[2:0x0E])}, ID {ident:05d}", names)

@@ -375,7 +375,11 @@ def post_battle_intro(mem: N64Memory, txt: RomText) -> str:
         if info[0] == 1:
             return ""            # the record box is still opening
         record = _record(mem, txt)
-    return _join([extra.post_battle_intro(mem, txt), _card_names(mem), record])
+    # The banner goes with a box of this screen; the fragment is also
+    # loaded, with nothing of its own to show, while the teams are picked.
+    if not record and not extra.post_battle(mem, txt):
+        return ""
+    return _join([extra.post_battle_intro(mem, txt), record])
 
 
 def post_battle_save(mem: N64Memory, txt: RomText) -> Optional[str]:
