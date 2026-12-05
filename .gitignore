@@ -49,3 +49,6 @@ config.local.py
 *.v64
 *.rom
 *.zip
+
+# PyInstaller
+*.spec

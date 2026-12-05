@@ -15,6 +15,7 @@ import ctypes
 import logging
 import os
 import re
+import sys
 from ctypes import wintypes
 from typing import Iterator, Optional
 
@@ -205,7 +206,8 @@ class MemoryReader:
         if os.path.isfile(cfg):
             with open(cfg, encoding="latin-1") as f:
                 folders += re.findall(r"(?m)^Directory=(.+)$", f.read())
-        folders += [config.ROM_DIR, os.path.dirname(os.path.abspath(__file__))]
+        here = sys.executable if getattr(sys, "frozen", False) else __file__
+        folders += [config.ROM_DIR, os.path.dirname(os.path.abspath(here))]
         for folder in folders:
             if folder and os.path.isdir(folder):
                 rom = text.find_rom(folder, config.ROM_TITLE)

@@ -24,6 +24,8 @@ from memory_reader import MemoryReader
 from n64 import N64Memory
 from screen_reader import ScreenReader
 
+__version__ = "0.1"
+
 GAME_STATE = 0x80075668   # gCurrentGameState
 
 
@@ -74,6 +76,7 @@ class App:
 
 
 def main() -> int:
+    print(f"Pokémon Stadium Access {__version__}")
     sr = ScreenReader()
     sr.initialize()
 
@@ -120,4 +123,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    if code and getattr(sys, "frozen", False):
+        # Started by double click: keep the window so the error can be read.
+        input("Press Enter to close.")
+    sys.exit(code)

@@ -1,40 +1,45 @@
 # Pokémon Stadium Access
 
-Accessibility layer for *Pokémon Stadium* (N64, USA version) on
-Project64. It reads the game's memory and speaks menus and battles
-through your screen reader (NVDA, JAWS or SAPI).
+Accessibility mod for *Pokémon Stadium* (Nintendo 64, USA version)
+played on Project64. It reads the game's memory and speaks menus and
+battles through your screen reader (NVDA, JAWS or SAPI), so the game
+can be played without sight. Nothing is installed into the game or the
+emulator, and no OCR is used: what you hear is the game's own text.
 
-## Requirements
+## What you need
 
-- Windows, Project64 3.0, and the Pokémon Stadium (USA) ROM.
-- Python 3.10 or newer.
+- Windows 10 or 11.
+- Project64 3.0.
+- Your own Pokémon Stadium (USA) ROM.
+- A screen reader. NVDA is the one it is tested with.
 
-## Install
+## Download and run
 
-```
-python -m pip install -r requirements.txt
-```
+1. Download `PokemonStadiumAccess-0.1.zip` from the
+   [latest release](https://github.com/ulisesmonge/PokemonStadiumAccess/releases/latest).
+2. Extract the zip anywhere. Keep the `_internal` folder next to
+   `PokemonStadiumAccess.exe`.
+3. Open Project64 and load Pokémon Stadium.
+4. Run `PokemonStadiumAccess.exe`. You should hear
+   "Pokémon Stadium Access ready."
+5. Switch back to the Project64 window and play.
 
-No Project64 settings need to be changed.
+To stop the mod, close its window or press `Ctrl+C` in it.
 
-## Use
-
-1. Open Project64 and load Pokémon Stadium.
-2. Run `python main.py`. You should hear "Pokémon Stadium Access ready."
-3. Switch back to the Project64 window and play. `Ctrl+C` stops it.
-
-If Project64 runs as administrator, run `main.py` as administrator too.
+No Project64 settings need to be changed, and Python is not needed.
 
 ## Keys
 
-They work only while the Project64 window has focus. Change them in
-`config.py` if they clash with your controller mapping.
+They work only while the Project64 window has focus.
 
 - `H`: HP of both Pokémon.
 - `E`: status and stat changes.
 - `M`: your moves, with the C button for each and PP left.
 - `T`: your team, with the button that switches to each Pokémon.
 - `R`: repeat the last thing spoken.
+
+In battle the game has no cursor: each C button picks a move directly,
+so press `M` to hear which button is which.
 
 ## What is read
 
@@ -44,11 +49,80 @@ They work only while the Project64 window has focus. Change them in
 - Battle: the game's messages, HP lost or gained after each hit, your
   turn, the move and Pokémon lists, and who won.
 
-Not covered: the Kids Club mini-games themselves, some Lab and Gallery
-sub-screens. Other ROM versions (Europe, Japan) and Stadium 2 are not
-supported.
+Not covered yet: the Kids Club mini-games themselves, and some Lab and
+Gallery sub-screens. Other ROM versions (Europe, Japan) and Pokémon
+Stadium 2 are not supported.
+
+This is version 0.1, an early release. Please report anything that is
+read wrong or not read at all in the
+[issue tracker](https://github.com/ulisesmonge/PokemonStadiumAccess/issues),
+saying which screen you were on.
+
+## Troubleshooting
+
+- **Windows says it protected your PC.** The program is not signed.
+  Choose "More info", then "Run anyway".
+- **"Project64 is not running" or nothing is spoken.** Start Project64
+  and load the game first, then start the mod.
+- **Project64 runs as administrator.** Then run the mod as
+  administrator too.
+- **A key does nothing.** The Project64 window must have focus. If the
+  key is also mapped to the controller in Project64, change one of
+  them (see "Changing the keys").
+- **The window closes or shows an error.** The window prints each error
+  once. Copy that text into your report.
+
+## Running from source
+
+You need Python 3.10 or newer.
+
+```
+git clone https://github.com/ulisesmonge/PokemonStadiumAccess.git
+cd PokemonStadiumAccess
+python -m pip install -r requirements.txt
+python main.py
+```
+
+The only dependency is `accessible_output2`.
+
+### Changing the keys
+
+The keys are in `HOTKEYS` in `config.py`. Edit them and run from
+source, or build your own executable.
+
+## Building the executable
+
+```
+build.bat
+```
+
+This installs PyInstaller, builds `dist\PokemonStadiumAccess\` and
+packs it as `dist\PokemonStadiumAccess-<version>.zip`. The version
+number is `__version__` in `main.py`.
+
+## Publishing a release
+
+1. Set `__version__` in `main.py` and the zip name in this file.
+2. Run `build.bat` and test the executable in `dist`.
+3. Commit, push, and create the release with the
+   [GitHub CLI](https://cli.github.com):
+
+```
+gh release create v0.1 dist\PokemonStadiumAccess-0.1.zip --title "Pokémon Stadium Access 0.1" --generate-notes
+```
+
+## How it works
+
+A single Python process attaches to Project64, finds the console's RAM
+and the ROM image by itself, and polls the game state. Addresses and
+struct layouts come from the
+[pret/pokestadium](https://github.com/pret/pokestadium) decompilation.
+`CLAUDE.md` has the technical notes, and each module starts with a
+description of what it reads.
 
 ## License
 
 MIT, see `LICENSE`. This covers the mod's code only. No game data is
-included: you need your own copy of the game.
+included: you need your own copy of the game. Pokémon and Pokémon
+Stadium are trademarks of Nintendo, Creatures and GAME FREAK; this
+project is not affiliated with them.

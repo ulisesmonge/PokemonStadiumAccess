@@ -109,6 +109,7 @@ The old description-buffer notes (`0x081722`, `0x081710`) are obsolete;
   automatically (host byte order).
 - `screen_reader.py` — thin wrapper around `accessible_output2`.
 - `config.py` — hotkeys, player sides, poll interval.
+- `build.bat` — PyInstaller build; makes the release zip in `dist`.
 - `diff.py`, `scan.py` — discovery tools.
 
 ## Conventions
