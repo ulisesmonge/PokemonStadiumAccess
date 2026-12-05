@@ -15,7 +15,7 @@ from typing import Callable, Optional
 
 import party
 from n64 import N64Memory
-from text import RomText
+from text import RomText, decode
 from userdata import items, t
 
 _PLACEHOLDER = re.compile(r"#\d\d")
@@ -171,8 +171,8 @@ _ORDER_COUNT = 0x8480379C     # s32 number of player structs
 _ORDER_PLAYERS = 0x848037A0   # structs of 0x4B20 bytes, side 0 first
 
 
-def _order_structs(mem: N64Memory) -> list[tuple[bytes, list[party.Mon], bool]]:
-    """(header bytes, the six Pokémon, is COM) for each player panel."""
+def _order_structs(mem: N64Memory) -> list[tuple[bytes, list[party.Mon], bool, str]]:
+    """(header bytes, the six Pokémon, is COM, trainer name) per player panel."""
     count = mem.s32(_ORDER_COUNT)
     if count is None or not 0 < count <= 4:
         return []
@@ -191,7 +191,8 @@ def _order_structs(mem: N64Memory) -> list[tuple[bytes, list[party.Mon], bool]]:
                 if mon:
                     mons.append(mon)
         flags = mem.u8(entry) if mem.is_ptr(entry) else 0
-        out.append((d, mons, bool((flags or 0) & 2)))
+        raw = mem.read(entry + party.TEAM_NAME_OFF, 16) if mem.is_ptr(entry) else None
+        out.append((d, mons, bool((flags or 0) & 2), decode(raw) if raw else ""))
     return out
 
 
@@ -202,7 +203,7 @@ def order_select(mem: N64Memory, txt: RomText) -> Optional[str]:
     mine = next((s for s in structs if not s[2]), None)
     if mine is None:
         return ""
-    d, mons, _ = mine
+    d, mons = mine[:2]
     phase, confirm, count = d[0x05], d[0x0A], d[0x0B]
     if phase == 1:
         return f"{_t(txt, 0x12, 4)} {_t(txt, 0x12, 5 + (confirm & 1))}"
@@ -211,8 +212,7 @@ def order_select(mem: N64Memory, txt: RomText) -> Optional[str]:
     if phase == 3:
         return _t(txt, 0x12, 8)
     if phase == 4 and d[0x16] < len(mons):
-        mon = mons[d[0x16]]
-        return f"{_level(txt, mon)}. {mon_moves(txt, mon)}"
+        return summary(txt, mons[d[0x16]], 0x12, 9, pp=True)
     if count == 0 or count > 6:
         return _t(txt, 0x12, 0)
     slot = d[0x0C + count - 1]
@@ -228,12 +228,29 @@ def order_select_help(mem: N64Memory, txt: RomText) -> Optional[str]:
         return None
     parts = [t("button_prefix", button=ORDER_BUTTONS[i], text=_level(txt, m))
              for i, m in enumerate(mine[1])]
+    return ". ".join(parts + _order_opponents(txt, structs, mine))
+
+
+def _order_opponents(txt: RomText, structs: list, mine: tuple) -> list[str]:
+    """Each rival panel as the screen shows it: trainer name, then
+    the six Pokémon with their levels."""
+    parts = []
     for other in structs:
         if other is not mine and other[0][3] != mine[0][3]:
             names = ", ".join(t("mon_level_short", name=party.mon_name(txt, m),
                                 level=m.level) for m in other[1])
-            parts.append(t("opponent", text=names))
-    return ". ".join(parts)
+            who = t("trainer_team", trainer=other[3], team=names) if other[3] else names
+            parts.append(t("opponent", text=who))
+    return parts
+
+
+def order_select_intro(mem: N64Memory, txt: RomText) -> str:
+    """Who you are about to fight, said once when the screen opens."""
+    structs = _order_structs(mem)
+    mine = next((s for s in structs if not s[2]), None)
+    if mine is None or not mine[1]:
+        return ""
+    return ". ".join(_order_opponents(txt, structs, mine))
 
 
 def order_select_moves(mem: N64Memory, txt: RomText) -> Optional[str]:
@@ -331,7 +348,7 @@ def team_select(mem: N64Memory, txt: RomText) -> Optional[str]:
         mon = _ts_mon(mem, entry) if entry else None
         if mon:
             focused_mon = mon
-            return f"{_level(txt, mon)}. {mon_moves(txt, mon)}"
+            return summary(txt, mon, 0x1A, 5)
         return ""
 
     # 3. Where the Pokémon come from.
@@ -373,5 +390,25 @@ def team_select(mem: N64Memory, txt: RomText) -> Optional[str]:
     return ""
 
 
-def mon_moves(txt: RomText, mon: party.Mon) -> str:
-    return ", ".join(party.move_name(txt, m) for m in mon.moves if m)
+def mon_moves(txt: RomText, mon: party.Mon, pp: bool = False) -> str:
+    """Moves with their types (the game colours each move by type)."""
+    return ". ".join(
+        t("move_type_pp" if pp else "move_type", move=party.move_name(txt, m),
+          type=party.move_type(txt, m), pp=mon.pp[i])
+        for i, m in enumerate(mon.moves) if m)
+
+
+def summary(txt: RomText, mon: party.Mon, file_no: int, first: int,
+            pp: bool = False) -> str:
+    """The summary panel as drawn: level, types, HP and stats, moves.
+    The labels are the game's: four stats then TYPE 1 / TYPE 2 from
+    string `first` of `file_no`, and HP from file 6."""
+    def label(i: int) -> str:
+        return _t(txt, file_no, first + i).rstrip("/")
+
+    types = ", ".join(f"{label(4 + i)} {name}"
+                      for i, name in enumerate(party.mon_types(txt, mon)))
+    stats = [f"{_t(txt, 6, 8)} {mon.max_hp}"]
+    stats += [f"{label(i)} {value}" for i, value in enumerate(mon.stats)]
+    parts = [_level(txt, mon), types, ", ".join(stats), mon_moves(txt, mon, pp)]
+    return ". ".join(p for p in parts if p)

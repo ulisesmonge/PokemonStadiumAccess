@@ -367,7 +367,8 @@ class Battle:
         if not a:
             return t("no_move_data")
         parts = [t("move_line", button=MOVE_BUTTONS[n],
-                   move=party.move_name(self.txt, move), pp=a.pp[n])
+                   move=party.move_name(self.txt, move),
+                   type=party.move_type(self.txt, move), pp=a.pp[n])
                  for n, move in enumerate(a.moves) if move]
         return ". ".join(parts)
 

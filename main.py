@@ -26,7 +26,7 @@ from n64 import N64Memory
 from screen_reader import ScreenReader
 from userdata import t
 
-__version__ = "0.1"
+__version__ = "0.2"
 
 GAME_STATE = 0x80075668   # gCurrentGameState
 
@@ -41,6 +41,7 @@ class App:
         self.battle = Battle(mem, txt, self.say, config.PLAYER_SIDES)
         self.last_spoken = ""
         self._focus: tuple[str | None, str | None] = (None, None)
+        self._rival_said = False
 
     def say(self, message: str, interrupt: bool = True) -> None:
         if not message:
@@ -53,11 +54,23 @@ class App:
         in_battle = self.battle.poll()
         if not in_battle:
             focus = screens.current_focus(self.mem, self.txt)
+            if focus[0] != "order_select":
+                self._rival_said = False
             if focus != self._focus and focus[1]:
-                self.say(focus[1])
+                self.say(self._rival() + focus[1])
             self._focus = focus
+        else:
+            self._rival_said = False
         for command in self.hotkeys.poll():
             self._command(command, in_battle)
+
+    def _rival(self) -> str:
+        """The rival and their team, once each time the order screen opens."""
+        if self._rival_said:
+            return ""
+        intro = menus.order_select_intro(self.mem, self.txt)
+        self._rival_said = bool(intro)
+        return f"{intro}. " if intro else ""
 
     def _command(self, command: str, in_battle: bool) -> None:
         if command == "repeat":

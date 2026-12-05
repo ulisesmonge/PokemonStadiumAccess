@@ -36,7 +36,10 @@
   "badly_poisoned": "badly poisoned",
   "light_screen": "Light Screen",
   "reflect": "Reflect",
-  "move_line": "{button}: {move}, {pp} PP",
+  "move_line": "{button}: {move}, {type}, {pp} PP",
+  "move_type": "{move}, {type}",
+  "move_type_pp": "{move}, {type}, {pp} PP",
+  "trainer_team": "{trainer}. {team}",
   "team_line": "{name}, HP {hp} of {max_hp}",
   "button_prefix": "{button}: {text}",
 

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from n64 import N64Memory
-from text import FILE_MOVES, FILE_SPECIES, FILE_STATUSES, RomText, decode
+from text import FILE_MOVES, FILE_SPECIES, FILE_STATUSES, FILE_TYPES, RomText, decode
 from userdata import t
 
 GAME_DATA = 0x800AE540        # mode, teams, rosters (size 0x11F8)
@@ -33,6 +33,8 @@ class Mon:
     moves: tuple[int, ...]
     pp: tuple[int, ...]
     nickname: str
+    types: tuple[int, int] = (0, 0)
+    stats: tuple[int, ...] = ()     # Attack, Defense, Speed, Special
 
     @property
     def valid(self) -> bool:
@@ -52,6 +54,8 @@ def read_mon(mem: N64Memory, addr: int) -> Optional[Mon]:
         moves=tuple(d[0x09:0x0D]),
         pp=tuple(b & 0x3F for b in d[0x20:0x24]),
         nickname=decode(d[0x30:0x3B]),
+        types=(d[0x06], d[0x07]),
+        stats=tuple(int.from_bytes(d[o:o + 2], "big") for o in (0x28, 0x2A, 0x2C, 0x2E)),
     )
 
 
@@ -76,6 +80,27 @@ def mon_name(txt: RomText, mon: Mon) -> str:
 
 def move_name(txt: RomText, move: int) -> str:
     return txt.get(FILE_MOVES, move - 1) or t("unknown_move", number=move)
+
+
+def type_name(txt: RomText, type_id: int) -> str:
+    """Type in the game's own words; ids are mapped as the game does
+    (func_800219FC in the decompilation)."""
+    if type_id >= 0x1B:
+        type_id = 0
+    elif type_id >= 0x14:
+        type_id -= 0x0B
+    return txt.get(FILE_TYPES, type_id) or ""
+
+
+def mon_types(txt: RomText, mon: Mon) -> list[str]:
+    """One or two type names; the game hides the second when equal."""
+    ids = mon.types[:1] if mon.types[0] == mon.types[1] else mon.types
+    return [name for name in (type_name(txt, i) for i in ids) if name]
+
+
+def move_type(txt: RomText, move: int) -> str:
+    type_id = txt.move_type(move)
+    return type_name(txt, type_id) if type_id is not None else ""
 
 
 def status_name(txt: RomText, status: int, fainted: bool = False) -> str:

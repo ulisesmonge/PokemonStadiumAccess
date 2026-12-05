@@ -57,7 +57,12 @@ transparently, so code uses the decomp's link-time addresses (the
 - `D_800AE540` game data: +0 mode, +4 four teams of 0x21C (+2 count,
   +0x1C six Pokémon of 0x54). Pokémon struct is the Gen-1 layout:
   +0 species, +2 HP, +5 status, +9 moves[4], +0x20 PP[4], +0x24 level,
-  +0x26 max HP, +0x30 nickname.
+  +0x26 max HP, +0x30 nickname. Also +6/+7 types, +0x28 four stats;
+  team +8 trainer name.
+- `D_80072B00` move table (ROM `0x73700`): 6 bytes per move, type at
+  +3. Type ids map to text file 38 as `func_800219FC` does (ids from
+  0x14 up, minus 0xB). Types are spoken only where the game shows
+  them: summary panels and the battle move menu.
 
 ### Text archive
 ROM `0x783760`, 46 string tables. File = `u32 count`, `u32

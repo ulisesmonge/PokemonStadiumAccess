@@ -16,6 +16,7 @@ from typing import Optional
 from userdata import t
 
 TEXT_ARCHIVE_ROM = 0x783760
+MOVE_TABLE_ROM = 0x73700     # D_80072B00: 6 bytes per move, type at +3
 
 # String-table file numbers inside the archive.
 FILE_BATTLE_MESSAGES = 30
@@ -122,6 +123,12 @@ class RomText:
         start = f + self._u32(f + 4 + 4 * index)
         end = self._rom.find(b"\x00", start)
         return self._rom[start:end]
+
+    def move_type(self, move: int) -> Optional[int]:
+        """Type id of a move, from the game's move table."""
+        if not 1 <= move <= 165:
+            return None
+        return self._rom[MOVE_TABLE_ROM + (move - 1) * 6 + 3]
 
     def get(self, file_no: int, index: int) -> Optional[str]:
         r = self.raw(file_no, index)
