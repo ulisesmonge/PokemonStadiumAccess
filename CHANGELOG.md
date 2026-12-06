@@ -1,5 +1,16 @@
 ﻿# Changelog
 
+## 0.2.3 (December 5, 2026)
+
+### After a battle
+
+- The menu after a lost battle was not read ("Re-enter", "Re-start
+  at this GYM", "Quit"). The same fault silenced the other menus of
+  that kind, in the cups as well: "Continue / Save / Re-enter / From
+  the start / Quit", "Try once more / Change team combination / Quit"
+  and "Battle again / Quit". Checked in the game on the Gym Leader
+  Castle menu; the others use the same reading.
+
 ## 0.2.2 (December 5, 2026)
 
 This fix was checked against simulated memory only, not yet in the

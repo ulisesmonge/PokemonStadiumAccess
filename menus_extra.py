@@ -393,7 +393,7 @@ def rules(mem: N64Memory, txt: RomText) -> Optional[str]:
 # -- After a battle: continue / save / quit ----------------------------------------
 
 _PB_INFO = 0x84B2665C
-_PB_CHOICE = 0x84B26668
+_PB_CHOICE = 0x84B26664   # 8-byte boxes: the decomp names it unk_28, it is at +0x24
 _PB_OPTIONS = {
     1: (0x2A, 0x2B), 2: (0x2A, 0x2B),
     3: (0x2D, 0x2E, 0x2F, 0x30, 0x31),

@@ -26,7 +26,7 @@ from n64 import N64Memory
 from screen_reader import ScreenReader
 from userdata import t
 
-__version__ = "0.2.2"
+__version__ = "0.2.3"
 
 GAME_STATE = 0x80075668   # gCurrentGameState
 
