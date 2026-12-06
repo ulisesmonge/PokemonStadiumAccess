@@ -1,5 +1,24 @@
 ﻿# Changelog
 
+## 0.2.1 (December 5, 2026)
+
+This addition was worked out from the game's decompiled source
+(pret/pokestadium) and has not been played through yet. Not every
+screen has been tested; we are still working on covering the ones
+that remain. If something is read wrong or not at all, please report
+the screen you were on.
+
+### Gym Leader Castle
+
+- The map says "Cleared" after a gym you have already beaten, and
+  after the Elite Four once you have won there. The game has no mark
+  for this: it only lights up the gyms that are open, and they open
+  in order, so the last one you can reach is the one still to beat.
+- The map says "Round 2" when you are playing the second round, as
+  the mark in the corner of the screen shows.
+- The word for a beaten gym can be changed in `messages.json`
+  (`gym_cleared`).
+
 ## 0.2 (December 4, 2026)
 
 Most of what is new here was written from the game's source layout and

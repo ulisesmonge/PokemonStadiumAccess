@@ -72,6 +72,7 @@
   "player_tag": "{number}P",
   "trophies": "Trophies: {count}",
   "round_2": "Round 2",
+  "gym_cleared": "Cleared",
   "no_statue": "no statue",
   "panels_blue": "Blue: {names}",
   "panels_red": "Red: {names}",

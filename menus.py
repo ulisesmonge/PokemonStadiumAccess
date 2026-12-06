@@ -239,6 +239,7 @@ _GC_CURSOR = 0x84A030E0
 _GC_BOX = 0x84A030EC        # s16 height of the key message box; 0x50 = open
 _GC_TABLE = 0x84A02F00      # 12 entries of 0x28: +0x20 place, +0x22 leader
 _GC_PANELS = 0x84A03138     # 4 trainer panels of 0xC: +0 shown, +8 name
+_GC_PROGRESS = 0x84A03180   # unk_func_80027FA0: +0 flags (0x80 castle won), +4 gyms beaten
 
 
 def _gc_name(txt: RomText, index: int) -> str:
@@ -294,7 +295,15 @@ def gym_castle(mem: N64Memory, txt: RomText) -> Optional[str]:
         return f"{head}. " * bool(head) + ", ".join(people)
 
     # 3. The map: the place and who holds it.
+    # Beaten gyms carry no mark of their own: the game only lights up
+    # the ones that are open, so the mod says which are already won.
     names = [_gc_name(txt, place), _gc_name(txt, leader)]
+    d = mem.read(_GC_PROGRESS, 8) or bytes(8)
+    won = cur < d[4] if cur < 8 else cur == 10 and bool(d[1] & 0x80)
+    if won:
+        names.append(t("gym_cleared"))
+    if mem.u8(_ROUND_2) == 1:                 # the R-2 mark in the corner
+        names.append(t("round_2"))
     return ". ".join(dict.fromkeys(n for n in names if n))
 
 
