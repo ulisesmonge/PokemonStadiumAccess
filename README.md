@@ -15,7 +15,7 @@ emulator, and no OCR is used: what you hear is the game's own text.
 
 ## Download and run
 
-1. Download `PokemonStadiumAccess-0.2.1.zip` from the
+1. Download `PokemonStadiumAccess-0.2.2.zip` from the
    [latest release](https://github.com/ulisesmonge/PokemonStadiumAccess/releases/latest).
 2. Extract the zip anywhere. Keep the `_internal` folder next to
    `PokemonStadiumAccess.exe`.
@@ -83,7 +83,7 @@ versions (Europe, Japan) and Pokémon Stadium 2 are not supported.
 
 `CHANGELOG.txt` lists what each version added.
 
-This is version 0.2.1, an early release. Please report anything that is
+This is version 0.2.2, an early release. Please report anything that is
 read wrong or not read at all in the
 [issue tracker](https://github.com/ulisesmonge/PokemonStadiumAccess/issues),
 saying which screen you were on.
@@ -134,7 +134,7 @@ number is `__version__` in `main.py`.
    [GitHub CLI](https://cli.github.com):
 
 ```
-gh release create v0.2.1 dist\PokemonStadiumAccess-0.2.1.zip --title "Pokémon Stadium Access 0.2.1" --generate-notes
+gh release create v0.2.2 dist\PokemonStadiumAccess-0.2.2.zip --title "Pokémon Stadium Access 0.2.2" --generate-notes
 ```
 
 ## How it works

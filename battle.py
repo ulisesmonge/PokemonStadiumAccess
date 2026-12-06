@@ -184,7 +184,7 @@ class Battle:
         new_message = self._poll_messages()
         choosing = self._flow_mode() == 1
         for i, side in enumerate(sides):
-            self._poll_hp(i, side)
+            self._poll_hp(i, side, choosing)
             now = self._last[i]
             seen = self._seen[i]
             if now and (new_message or choosing or seen is None or seen[0] != now.key):
@@ -226,7 +226,7 @@ class Battle:
         self._message = text
         return changed
 
-    def _poll_hp(self, i: int, side: int) -> None:
+    def _poll_hp(self, i: int, side: int, choosing: bool) -> None:
         """Announce HP changes once the on-screen bar has finished moving,
         so the number is heard when the hit lands, not when it is chosen."""
         now = self._active(side)
@@ -234,6 +234,8 @@ class Battle:
         self._last[i] = now
         if now is None:
             return
+        if before and self._direct[i] and now.shown_hp != before.shown_hp:
+            self._direct[i] = False     # the bar moves after all
         bar = now.hp if self._direct[i] else now.shown_hp
         if before is None or now.key != before.key:
             self._said_hp[i] = self._bar_hp[i] = bar
@@ -251,6 +253,10 @@ class Battle:
             self._said_hp[i] = bar
             self._say(t("hp_loses" if bar < said else "hp_regains", name=now.name,
                         amount=abs(bar - said), hp=bar, max_hp=now.max_hp))
+        elif bar == said and now.hp != said and not choosing:
+            # A slow turn (long animations, a paused emulator) is not a
+            # dead bar: only time spent back at the command menu counts.
+            self._waiting[i] = 0
         elif bar == said and now.hp != said:
             # The bar never followed: stop trusting it for this side.
             self._waiting[i] += 1

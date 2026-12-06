@@ -1,5 +1,19 @@
 ﻿# Changelog
 
+## 0.2.2 (December 5, 2026)
+
+This fix was checked against simulated memory only, not yet in the
+game. If HP changes are still spoken too early, please report what
+happened in that battle.
+
+### Battles
+
+- HP changes could be spoken as soon as you gave the order, before
+  the hit was shown, for the rest of a battle. This happened after a
+  turn where the HP bar took more than about ten seconds to catch up.
+  A slow turn no longer causes it, and if it does happen the mod goes
+  back to waiting for the bar as soon as the bar moves again.
+
 ## 0.2.1 (December 5, 2026)
 
 This addition was worked out from the game's decompiled source
